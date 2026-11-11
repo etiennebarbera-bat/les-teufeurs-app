@@ -1,6 +1,5 @@
 import React,{useEffect,useMemo,useRef,useState}from'react';
 import{supabase,configured}from'./supabase';
-import './additions.css';
 import{Activity,ArrowDownRight,ArrowLeft,ArrowUpRight,CalendarDays,Check,ChevronRight,Clock,ExternalLink,MapPin,Menu,Music2,Plus,Radio,Settings,ShieldCheck,Ticket,Users,X,LogOut,Mail,Lock,UserRound,LoaderCircle,Share2,Trash2,Edit3,Send,CalendarPlus,AlertTriangle}from'lucide-react';
 const GREEN='#c7ff00';
 const dateFmt=(d,opt={day:'numeric',month:'long',year:'numeric'})=>d?new Date(d).toLocaleDateString('fr-FR',opt):'Date à confirmer';
