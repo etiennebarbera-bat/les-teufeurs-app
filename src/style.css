@@ -21,3 +21,11 @@
 .card-rsvp button{flex:1;padding:9px 4px;background:transparent;border:1px solid rgba(255,255,255,.2);color:inherit;font:inherit;font-size:.72rem;letter-spacing:.06em;cursor:pointer}
 .card-rsvp button:hover{border-color:#c7ff00}
 .card-rsvp button.chosen{background:#c7ff00;color:#0a0a0a;border-color:#c7ff00}
+.auth-visual .auth-logo{
+  width:min(420px,70%);
+  height:auto;
+  max-height:55vh;
+  object-fit:contain;
+  display:block;
+  margin:0 auto 24px;
+}
