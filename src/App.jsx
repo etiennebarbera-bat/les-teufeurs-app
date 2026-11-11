@@ -12,7 +12,7 @@ function App(){
  useEffect(()=>{const h=e=>{e.preventDefault();setInstallPrompt(e)};window.addEventListener('beforeinstallprompt',h);return()=>window.removeEventListener('beforeinstallprompt',h)},[]);
  useEffect(()=>{if(!configured){setLoading(false);return}supabase.auth.getSession().then(({data})=>{setSession(data.session);if(!data.session)setLoading(false)});const{data:{subscription}}=supabase.auth.onAuthStateChange((_e,s)=>{setSession(s);if(!s){setProfile(null);setLoading(false)}});return()=>subscription.unsubscribe()},[]);
  useEffect(()=>{if(session)loadData()},[session]);
- async function loadData(){
+  async function loadData(){
    setLoading(true);setError('');
    const user=session.user;
    const p=await supabase.from('profiles').select('*').eq('id',user.id).maybeSingle();
@@ -60,6 +60,7 @@ function App(){
      setMembers(mr.data||[]);
    }
    setLoading(false);
+ }
  } const now=new Date().toISOString();const [er,pr,sr,pe,pap]=await Promise.all([supabase.from('events').select('*').eq('statut','VALIDE').or(`date_fin.gte.${now},and(date_fin.is.null,date_debut.gte.${now})`).order('date_debut'),supabase.from('participations').select('*'),supabase.from('suggestions').select('*').order('created_at',{ascending:false}),supabase.from('archive_events').select('*').order('date_debut',{ascending:false}),supabase.from('archive_participations').select('*')]);
  setPastEvents(pe.data||[]);const archMap={};(pap.data||[]).forEach(x=>{(archMap[x.archive_event_id]??=[]).push(x)});setArchParts(archMap);const archIds=[...new Set((pap.data||[]).map(x=>x.user_id))];if(archIds.length){const ad=await supabase.from('profiles_directory').select('id,prenom,photo_url').in('id',archIds);setArchDir(ad.data||[])}const eids=(er.data||[]).map(e=>e.id);if(eids.length){const pa=await supabase.from('participations').select('*').in('event_id',eids);const ids=[...new Set((pa.data||[]).map(x=>x.user_id))];const dir=ids.length?await supabase.from('profiles_directory').select('id,prenom,photo_url').in('id',ids):{data:[]};const map={};(pa.data||[]).forEach(x=>{(map[x.event_id]??=[]).push({...x,member:(dir.data||[]).find(m=>m.id===x.user_id)})});setAttendees(map)}else setAttendees({});
  if(p.data?.role==='admin'){const mr=await supabase.from('profiles').select('id,email,prenom,nom,role,statut,created_at').order('created_at',{ascending:false});setMembers(mr.data||[])}setLoading(false)}
