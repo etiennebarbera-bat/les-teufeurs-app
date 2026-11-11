@@ -29,3 +29,19 @@
 .member-admin-copy{display:grid;gap:6px;min-width:0}
 .member-admin-copy>b{font-size:13px}
 .member-status{font:8px var(--mono);letter-spacing:.08em;color:var(--green);white-space:nowrap}
+
+/* Espace personnel : agenda, archives et line-up déjà vécu. */
+.member-events{margin-top:42px;border-top:1px solid #30302b;padding-top:24px}
+.member-section-heading{margin-bottom:20px}
+.member-section-heading h2{font:700 34px/.98 var(--display);margin:9px 0 7px;color:#f1f1ec}
+.member-section-heading h2 small{display:inline-grid;place-items:center;min-width:27px;height:23px;padding:0 7px;margin-left:6px;border:1px solid #414435;color:var(--green);font:10px var(--mono);vertical-align:middle}
+.member-section-heading p{margin:0;color:#85857d;font-size:12px;line-height:1.6}
+.member-empty{min-height:104px;border:1px dashed #34342f;display:flex;align-items:center;justify-content:center;gap:10px;padding:22px;text-align:center;color:#85857d;font:11px/1.7 'DM Sans',sans-serif}
+.member-empty svg{flex:0 0 auto;color:var(--green)}
+.member-artists{padding-bottom:5px}
+.seen-artists-list{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:17px 18px;border:1px solid #30302b;background:linear-gradient(110deg,#c7ff0008,transparent 44%),#111}
+.seen-artists-list>a,.seen-artists-list>span:not(.seen-artist-separator){display:inline-flex;align-items:center;gap:5px;color:#e6e6dc;font-size:13px}
+.seen-artists-list>a{color:var(--green);border-bottom:1px solid #c7ff0044}
+.seen-artists-list>a:hover{color:#e2ff8d;border-color:var(--green)}
+.seen-artist-separator{color:#55564b;font:16px var(--mono)}
+@media(max-width:760px){.member-events{margin-top:33px;padding-top:20px}.member-section-heading h2{font-size:30px}.member-empty{padding:18px 14px}}
