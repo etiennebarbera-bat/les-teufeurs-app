@@ -1,5 +1,6 @@
 import React,{useEffect,useMemo,useRef,useState}from'react';
 import{supabase,configured}from'./supabase';
+import './additions.css';
 import{Activity,ArrowDownRight,ArrowLeft,ArrowUpRight,CalendarDays,Check,ChevronRight,Clock,ExternalLink,MapPin,Menu,Music2,Plus,Radio,Settings,ShieldCheck,Ticket,Users,X,LogOut,Mail,Lock,UserRound,LoaderCircle,Share2,Trash2,Edit3,Send,CalendarPlus,AlertTriangle}from'lucide-react';
 const GREEN='#c7ff00';
 const dateFmt=(d,opt={day:'numeric',month:'long',year:'numeric'})=>d?new Date(d).toLocaleDateString('fr-FR',opt):'Date à confirmer';
@@ -24,29 +25,102 @@ function App(){
    setAvatarPreview(profileData.photo_url||'');
    if(profileData.statut!=='VALIDE')return;
    const now=new Date();
-   const [allEvents,pr,sr,archiveResult]=await Promise.all([
+   const [allEvents,pr,sr,archiveResult,archivePr]=await Promise.all([
     supabase.from('events').select('*').eq('statut','VALIDE').order('date_debut'),
     supabase.from('participations').select('*'),
     supabase.from('suggestions').select('*').order('created_at',{ascending:false}),
-    supabase.from('archive_events').select('*').order('date_debut',{ascending:false})
+    supabase.from('archive_events').select('*').order('date_debut',{ascending:false}),
+    supabase.from('archive_participations').select('*')
    ]);
    const validEvents=allEvents.data||[];
    if(allEvents.error)setError('Événements : '+allEvents.error.message);
    if(pr.error)setError('Participations : '+pr.error.message);
+   if(archivePr.error)setError('Participations archivées (archive_participations) : '+archivePr.error.message+' — vérifier existence de la table et ses politiques RLS.');
+   const archived=archiveResult.data||[];
    const cutoffDate=e=>e.date_fin?new Date(e.date_fin):e.date_debut?new Date(e.date_debut):null;
    const pastFromEvents=validEvents.filter(e=>{const d=cutoffDate(e);return d&&d<now});
    const upcoming=validEvents.filter(e=>{const d=cutoffDate(e);return !d||d>=now});
-   const archived=(archiveResult.data||[]);
-   const byId=new Map(pastFromEvents.map(e=>[String(e.id),e]));
-   archived.forEach(e=>{if(!byId.has(String(e.id)))byId.set(String(e.id),e)});
-   setEvents(upcoming);setPastEvents([...byId.values()]);setParts(pr.data||[]);setSuggestions(sr.data||[]);
-   const eventIds=new Set(validEvents.map(e=>String(e.id)));
-   const relevantParts=(pr.data||[]).filter(x=>eventIds.has(String(x.event_id)));
-   const memberIds=[...new Set(relevantParts.map(x=>x.user_id).filter(Boolean))];
-   const dir=memberIds.length?await supabase.from('profiles_directory').select('id,prenom,photo_url').in('id',memberIds):{data:[]};
-   const map={};
-   relevantParts.forEach(x=>{(map[x.event_id]??=[]).push({...x,member:(dir.data||[]).find(m=>m.id===x.user_id)})});
-   setAttendees(map);
+   // Unifier les doublons d'archive même si les identifiants techniques diffèrent.
+   const displayById=new Map(),displayByNatural=new Map();
+   const naturalKey=e=>{
+    const title=String(e?.titre||'').trim().toLocaleLowerCase('fr');
+    const date=e?.date_debut?new Date(e.date_debut).toISOString():'';
+    return title&&date?`${title}\u0000${date}`:'';
+   };
+   [...pastFromEvents,...archived].forEach(e=>{
+    const nk=naturalKey(e),existing=nk?displayByNatural.get(nk):null;
+    // Préférer l'objet vivant quand il existe: il permet d'insérer une RSVP
+    // conforme à la FK de participations; sinon conserver l'archive.
+    const selectedDisplay=existing?(pastFromEvents.includes(e)?e:existing):e;
+    if(existing&&pastFromEvents.includes(e))displayById.set(String(existing.id),e);
+    else if(!existing)displayById.set(String(e.id),e);
+    if(nk)displayByNatural.set(nk,selectedDisplay);
+   });
+   const past=[...new Map([...displayByNatural.values(),...displayById.values()].map(e=>[String(e.id),e])).values()];
+   setEvents(upcoming);setSuggestions(sr.data||[]);
+
+   // Relier les deux catalogues par ID, puis par titre + date exacte (ISO normalisée).
+   const eventById=new Map(),eventByNatural=new Map();
+   [...validEvents,...archived].forEach(e=>{
+    if(e.id!=null){const k=String(e.id);if(!eventById.has(k))eventById.set(k,[]);eventById.get(k).push(e)}
+    const nk=naturalKey(e);if(nk){if(!eventByNatural.has(nk))eventByNatural.set(nk,[]);eventByNatural.get(nk).push(e)}
+   });
+   const displayForEvent=new Map();
+   past.forEach(display=>{
+    const linked=new Set([...(eventById.get(String(display.id))||[]),...(eventByNatural.get(naturalKey(display))||[])]);
+    linked.add(display);
+    linked.forEach(e=>{if(e.id!=null){const k=String(e.id);if(!displayForEvent.has(k))displayForEvent.set(k,new Set());displayForEvent.get(k).add(String(display.id))}});
+   });
+   const eventCols=['event_id','archive_event_id','eventId','archiveEventId'];
+   const memberCols=['user_id','member_id','userId','memberId'];
+   const statusCols=['statut','status','response'];
+   const archiveSample=(archivePr.data||[])[0]||{};
+   const archiveEventColumn=eventCols.find(k=>Object.prototype.hasOwnProperty.call(archiveSample,k))||'archive_event_id';
+   const archiveUserColumn=memberCols.find(k=>Object.prototype.hasOwnProperty.call(archiveSample,k))||'user_id';
+   past.forEach(display=>{
+    const live=validEvents.find(e=>String(e.id)===String(display.id)||naturalKey(e)===naturalKey(display));
+    display._writeEventId=live?.id??null;
+    display._archiveEventColumn=archiveEventColumn;
+    display._archiveUserColumn=archiveUserColumn;
+   });
+   setPastEvents(past);
+   const sources=[...(pr.data||[]).map(row=>({row,table:'participations'})),...(archivePr.data||[]).map(row=>({row,table:'archive_participations'}))];
+   const normalized=[],memberIds=new Set();
+   sources.forEach(({row,table})=>{
+    const eventCol=eventCols.find(k=>row[k]!=null),userCol=memberCols.find(k=>row[k]!=null),statusCol=statusCols.find(k=>row[k]!=null);
+    const uid=userCol?String(row[userCol]):'';
+    if(uid)memberIds.add(uid);
+    const refs=eventCols.map(k=>row[k]).filter(v=>v!=null).map(String);
+    let linkedDisplays=new Set();
+    refs.forEach(ref=>(displayForEvent.get(ref)||[]).forEach(id=>linkedDisplays.add(id)));
+    const rowTitle=row.titre||row.title||row.event_title;
+    const rowDate=row.date_debut||row.event_date||row.start_at;
+    if(!linkedDisplays.size&&rowTitle&&rowDate){
+     const key=naturalKey({titre:rowTitle,date_debut:rowDate});
+     (eventByNatural.get(key)||[]).forEach(e=>(displayForEvent.get(String(e.id))||[]).forEach(id=>linkedDisplays.add(id)));
+    }
+    linkedDisplays.forEach(displayId=>{
+     const display=displayById.get(displayId);
+     const linkedLive=[...validEvents].find(e=>String(e.id)===displayId||naturalKey(e)===naturalKey(display));
+     normalized.push({...row,event_id:displayId,user_id:uid,statut:statusCol?row[statusCol]:null,
+      member:null,_sourceTable:table,_sourceId:row.id??null,_eventColumn:eventCol||null,_userColumn:userCol||null,
+      _statusColumn:statusCol||null,_writeEventId:linkedLive?.id??null});
+    });
+   });
+   const ids=[...memberIds];
+   const dir=ids.length?await supabase.from('profiles_directory').select('id,prenom,photo_url').in('id',ids):{data:[]};
+   if(dir.error)setError('Annuaire des membres : '+dir.error.message);
+   const directory=new Map((dir.data||[]).map(m=>[String(m.id),m]));
+   const byKey=new Map();
+   normalized.forEach(x=>{
+    x.member=directory.get(String(x.user_id))||null;
+    const key=`${x.event_id}\u0000${x.user_id}`;
+    const prior=byKey.get(key);
+    const stamp=v=>v?new Date(v).getTime():0;
+    if(!prior||stamp(x.updated_at)>stamp(prior.updated_at)||(stamp(x.updated_at)===stamp(prior.updated_at)&&x._sourceTable==='participations'))byKey.set(key,x);
+   });
+   const merged=[...byKey.values()];setParts(merged);
+   const map={};merged.forEach(x=>{(map[x.event_id]??=[]).push(x)});setAttendees(map);
    if(profileData.role==='admin'){
     const mr=await supabase.from('profiles').select('id,email,prenom,nom,role,statut,created_at').order('created_at',{ascending:false});
     setMembers(mr.data||[]);
@@ -54,8 +128,38 @@ function App(){
   }catch(err){setError('Erreur de chargement : '+(err?.message||String(err)))}
   finally{setLoading(false)}
  }
+
  async function authSubmit(e){e.preventDefault();setError('');setMsg('');setAuthBusy(true);const fd=new FormData(e.currentTarget);const email=fd.get('email').trim(),password=fd.get('password');let r;if(authMode==='signup')r=await supabase.auth.signUp({email,password,options:{data:{prenom:fd.get('prenom'),nom:fd.get('nom')}}});else if(authMode==='magic')r=await supabase.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin}});else r=await supabase.auth.signInWithPassword({email,password});setAuthBusy(false);if(r.error)setError(r.error.message);else if(authMode==='magic'||(authMode==='signup'&&!r.data.session))setMsg('Consultez votre boîte mail pour confirmer la connexion.');else setMsg('Connexion réussie.')}
- async function changeParticipation(eventId,status){const old=parts.find(x=>x.event_id===eventId&&x.user_id===session.user.id);let r=old?(status===old.statut?await supabase.from('participations').delete().eq('id',old.id):await supabase.from('participations').update({statut:status,updated_at:new Date().toISOString()}).eq('id',old.id)):await supabase.from('participations').insert({event_id:eventId,user_id:session.user.id,statut:status});if(r.error)setError(r.error.message);else await loadData()}
+ async function changeParticipation(eventId,status){
+  const old=parts.find(x=>String(x.event_id)===String(eventId)&&String(x.user_id)===String(session.user.id));
+  let result;
+  if(old){
+   const table=old._sourceTable||'participations',eventCol=old._eventColumn||'event_id',userCol=old._userColumn||'user_id',statusCol=old._statusColumn||'statut';
+   let query=supabase.from(table);
+   if(status===old.statut){query=query.delete();}
+   else query=query.update({[statusCol]:status,updated_at:new Date().toISOString()});
+   if(old._sourceId!=null)query=query.eq('id',old._sourceId);
+   else query=query.eq(eventCol,old[eventCol]).eq(userCol,old[userCol]);
+   result=await query;
+  }else if(pastEvents.find(e=>String(e.id)===String(eventId))?._writeEventId){
+   const event=pastEvents.find(e=>String(e.id)===String(eventId));
+   result=await supabase.from('participations').insert({event_id:event._writeEventId,user_id:session.user.id,statut:status});
+  }else{
+   // Pour une archive sans événement vivant équivalent, essayer les conventions courantes de la table d'archives.
+   const archiveEventColumn=pastEvents.find(e=>String(e.id)===String(eventId))?._archiveEventColumn||'archive_event_id';
+   const archiveUserColumn=pastEvents.find(e=>String(e.id)===String(eventId))?._archiveUserColumn||'user_id';
+   const payload={[archiveEventColumn]:eventId,[archiveUserColumn]:session.user.id,statut:status};
+   const candidates=[payload];
+   result={error:new Error('Aucune table de participations d’archives compatible.')};
+   for(const payload of candidates){
+    result=await supabase.from('archive_participations').insert(payload);
+    if(!result.error)break;
+    const code=result.error.code||'';
+    if(!['PGRST204','PGRST200','42703','23502'].includes(code))break;
+   }
+  }
+  if(result?.error)setError(result.error.message);else await loadData();
+ }
  async function saveProfile(e){e.preventDefault();const r=await supabase.from('profiles').update(profileForm).eq('id',session.user.id);if(r.error)setError(r.error.message);else{setMsg('Profil enregistré.');await loadData()}}
  async function uploadAvatar(e){
   const file=e.target.files?.[0];if(!file)return;
@@ -88,7 +192,7 @@ function App(){
  async function setMember(m,field,value){const r=await supabase.from('profiles').update({[field]:value}).eq('id',m.id);if(r.error)setError(r.error.message);else await loadData()}
  async function deleteEvent(id){if(!confirm('Supprimer définitivement cet événement ?'))return;const r=await supabase.from('events').delete().eq('id',id);if(r.error)setError(r.error.message);else{setSelected(null);await loadData()}}
  async function signOut(){await supabase.auth.signOut();setTab('soirées')}
- const mine=useMemo(()=>parts.find(x=>x.event_id===selected?.id&&x.user_id===session?.user?.id)?.statut||null,[parts,selected,session]);
+ const mine=useMemo(()=>parts.find(x=>String(x.event_id)===String(selected?.id)&&String(x.user_id)===String(session?.user?.id))?.statut||null,[parts,selected,session]);
  const base=showPast?pastEvents:events;
  const uniq=k=>[...new Set(base.map(e=>(e[k]||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr'));
  const monthKey=d=>d?String(d).slice(0,7):'';
@@ -102,14 +206,14 @@ function App(){
  if(profile?.statut!=='VALIDE')return <main className="pending"><img src="/logo.png"/><span className="eyebrow">DEMANDE REÇUE · {profile?.statut||'EN ATTENTE'}</span><h1>On garde<br/>ta place.</h1><p>Ton inscription est bien arrivée. L’équipe valide les nouveaux membres avant d’ouvrir le calendrier.</p><div className="pending-card"><Clock/><div><b>Prochaine étape</b><span>Tu recevras un accès dès validation.</span></div></div><button className="button ghost" onClick={signOut}><LogOut size={16}/> SE DÉCONNECTER</button></main>;
  return <div className="app-shell"><aside className="sidebar"><a className="wordmark" onClick={()=>{setTab('soirées');setSelected(null)}}><img src="/logo.png"/><span>LES<br/><b>TEUFEURS</b></span></a><div className="side-caption">LE CERCLE · 2026</div><nav>{[['soirées',CalendarDays,'Le calendrier'],['proposer',Plus,'Proposer une teuf'],['profil',UserRound,'Mon profil'],...(profile?.role==='admin'?[['admin',ShieldCheck,'Administration']]:[])].map(([id,Icon,label],i)=><button key={id} onClick={()=>{setSelected(null);if(id==='proposer'){setShowSuggest(true);return}setTab(id)}} className={tab===id?'active':''}><Icon size={17}/><span>{label}</span><small>0{i+1}</small></button>)}</nav><div className="side-bottom"><div className="profile-mini"><div className="avatar">{(profile.prenom||profile.email||'T')[0].toUpperCase()}</div><div><b>{profile.prenom||profile.email?.split('@')[0]}</b><span>{profile.role==='admin'?'ADMIN':'MEMBRE VALIDÉ'}</span></div><button onClick={signOut} title="Déconnexion"><LogOut size={16}/></button></div><span className="online"><i/> EN LIGNE · {events.length} DATES À VENIR</span></div></aside>
  <main className="main"><header className="mobile-head"><button onClick={()=>setTab('soirées')}><img src="/logo.png"/> LES TEUFEURS</button><button onClick={signOut}><LogOut size={17}/></button></header><div className="topbar"><span><span className="green-dot"/> CALENDRIER CLANDESTIN <span className="slash">/</span> SAISON 2026</span><div><button className="icon-button" onClick={()=>setShowSuggest(true)}><Plus size={17}/></button><span className="top-avatar">{(profile.prenom||'T')[0]}</span></div></div>{error&&<div className="global-error"><AlertTriangle size={16}/>{error}<button onClick={()=>setError('')}><X size={15}/></button></div>}{msg&&<div className="global-msg">{msg}<button onClick={()=>setMsg('')}><X size={15}/></button></div>}
- {tab==='soirées'&&(selected?<EventDetail event={selected} past={showPast} attendees={attendees[selected.id]||[]} mine={mine} onBack={()=>setSelected(null)} onRsvp={changeParticipation} onDelete={deleteEvent} admin={profile.role==='admin'} onEdit={e=>setEditEvent(e)}/>:<><section className="hero hero-compact"><div className="hero-top"><span className="eyebrow">{showPast?'LES ARCHIVES':'LE RADAR DES NUITS'}</span><span className="issue">S04 <span>—</span> 2026-27</span></div><h1>{showPast?<>LES TEUFS<br/><em>D'AVANT.</em></>:<>LA TEUF <em>NOUS</em> <span>RÉUNIT.</span></>}</h1><div className="hero-bottom"><p>{showPast?'Celles dont on parle encore.':'Les prochaines nuits qu’on ne voudra pas raconter le lundi.'}</p><div className="hero-date"><span>{showPast?'DATES PASSÉES':'PROCHAINES DATES'}</span><b>{String((showPast?pastEvents:events).length).padStart(2,'0')}</b></div></div></section><section className="event-section"><div className="section-head"><div><span className="eyebrow">{showPast?'01 / ARCHIVES':'01 / À L’AFFICHE'}</span><h2>{showPast?'Évènements passés':'Le calendrier'}<span className="green-dot"/></h2></div><div className="filters"><MultiFilter label="Mois" allLabel="Tous les mois" options={months.map(m=>({value:m,label:new Date(m+'-01T12:00:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'})}))} value={fMonth} onChange={setFMonth}/><MultiFilter label="Vibe" allLabel="Toutes les vibes" options={uniq('vibe').map(v=>({value:v,label:v}))} value={fVibe} onChange={setFVibe}/><MultiFilter label="Ville" allLabel="Toutes les villes" options={uniq('ville').map(v=>({value:v,label:v}))} value={fVille} onChange={setFVille}/><MultiFilter label="Lieu" allLabel="Tous les lieux" options={uniq('lieu').map(v=>({value:v,label:v}))} value={fLieu} onChange={setFLieu}/>{(fMonth.length||fVibe.length||fVille.length||fLieu.length)>0&&<button type="button" className="reset-filters" onClick={resetFilters}>RÉINITIALISER</button>}</div></div><button className="past-link" onClick={()=>{setShowPast(!showPast);resetFilters()}}>{showPast?<><ArrowLeft size={14}/> Retour aux évènements à venir</>:<>Voir les évènements passés <ArrowUpRight size={14}/></>}</button>{filtered.length===0?<div className="empty"><Radio size={28}/><h3>Le radar est calme.</h3><p>{showPast?'Aucun évènement passé pour ces critères.':'Aucune date pour ces critères. Ça ne va pas durer.'}</p><button onClick={()=>setShowSuggest(true)} className="button ghost">SUGGÉRER UNE SOIRÉE <ArrowUpRight size={15}/></button></div>:<div className="event-grid">{filtered.map((ev,i)=><EventCard key={ev.id} event={ev} i={i} parts={parts} userId={session.user.id} onRsvp={changeParticipation} onClick={()=>setSelected(ev)}/>)}</div>}</section><div className="marquee"><span>ON SE RETROUVE DEVANT LE CAISSON ✳ ON SE RETROUVE DEVANT LE CAISSON ✳ </span></div><footer className="main-footer"><span>LES TEUFEURS · {new Date().getFullYear()}</span><span>DU SON. DES GENS. DES SOUVENIRS.</span><button onClick={()=>installPrompt?.prompt()}>{installPrompt?'INSTALLER L’APP':'PWA READY'} <ArrowUpRight size={13}/></button></footer></>)}
+ {tab==='soirées'&&(selected?<EventDetail event={selected} past={showPast} attendees={attendees[selected.id]||[]} mine={mine} onBack={()=>setSelected(null)} onRsvp={changeParticipation} onDelete={deleteEvent} admin={profile.role==='admin'} onEdit={e=>setEditEvent(e)}/>:<><section className="hero hero-compact"><div className="hero-top"><span className="eyebrow">{showPast?'LES ARCHIVES':'LE RADAR DES NUITS'}</span><span className="issue">VOL. 06 <span>—</span> 2026</span></div><h1>{showPast?<>LES TEUFS<br/><em>D'AVANT.</em></>:<>LA TEUF <em>NOUS</em> <span>RÉUNIT.</span></>}</h1><div className="hero-bottom"><p>{showPast?'Celles dont on parle encore.':'Les prochaines nuits qu’on ne voudra pas raconter le lundi.'}</p><div className="hero-date"><span>{showPast?'DATES PASSÉES':'PROCHAINES DATES'}</span><b>{String((showPast?pastEvents:events).length).padStart(2,'0')}</b></div></div></section><section className="event-section"><div className="section-head"><div><span className="eyebrow">{showPast?'01 / ARCHIVES':'01 / À L’AFFICHE'}</span><h2>{showPast?'Évènements passés':'Le calendrier'}<span className="green-dot"/></h2></div><div className="filters"><MultiFilter label="Mois" allLabel="Tous les mois" options={months.map(m=>({value:m,label:new Date(m+'-01T12:00:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'})}))} value={fMonth} onChange={setFMonth}/><MultiFilter label="Vibe" allLabel="Toutes les vibes" options={uniq('vibe').map(v=>({value:v,label:v}))} value={fVibe} onChange={setFVibe}/><MultiFilter label="Ville" allLabel="Toutes les villes" options={uniq('ville').map(v=>({value:v,label:v}))} value={fVille} onChange={setFVille}/><MultiFilter label="Lieu" allLabel="Tous les lieux" options={uniq('lieu').map(v=>({value:v,label:v}))} value={fLieu} onChange={setFLieu}/>{(fMonth.length||fVibe.length||fVille.length||fLieu.length)>0&&<button type="button" className="reset-filters" onClick={resetFilters}>RÉINITIALISER</button>}</div></div><button className="past-link" onClick={()=>{setShowPast(!showPast);resetFilters()}}>{showPast?<><ArrowLeft size={14}/> Retour aux évènements à venir</>:<>Voir les évènements passés <ArrowUpRight size={14}/></>}</button>{filtered.length===0?<div className="empty"><Radio size={28}/><h3>Le radar est calme.</h3><p>{showPast?'Aucun évènement passé pour ces critères.':'Aucune date pour ces critères. Ça ne va pas durer.'}</p><button onClick={()=>setShowSuggest(true)} className="button ghost">SUGGÉRER UNE SOIRÉE <ArrowUpRight size={15}/></button></div>:<div className="event-grid">{filtered.map((ev,i)=><EventCard key={ev.id} event={ev} i={i} parts={parts} userId={session.user.id} onRsvp={changeParticipation} onClick={()=>setSelected(ev)}/>)}</div>}</section><div className="marquee"><span>ON SE RETROUVE DEVANT LE CAISSON ✳ ON SE RETROUVE DEVANT LE CAISSON ✳ </span></div><footer className="main-footer"><span>LES TEUFEURS · {new Date().getFullYear()}</span><span>DU SON. DES GENS. DES SOUVENIRS.</span><button onClick={()=>installPrompt?.prompt()}>{installPrompt?'INSTALLER L’APP':'PWA READY'} <ArrowUpRight size={13}/></button></footer></>)}
  {tab==='profil'&&<section className="page-section"><PageHeading n="02" title="Mon profil" desc="Quelques infos pour se retrouver dans le noir."/><form className="form-card" onSubmit={saveProfile}><label>PRÉNOM<input value={profileForm.prenom||''} onChange={e=>setProfileForm({...profileForm,prenom:e.target.value})}/></label><label>NOM<input value={profileForm.nom||''} onChange={e=>setProfileForm({...profileForm,nom:e.target.value})}/></label><label>E-MAIL<input value={profile.email||''} disabled/></label><label>ANNIVERSAIRE (JJ/MM)<input value={profileForm.birthday_ddmm||''} onChange={e=>setProfileForm({...profileForm,birthday_ddmm:e.target.value})} placeholder="12/08"/></label><div className="avatar-upload span2"><label htmlFor="avatar-file">PHOTO DE PROFIL</label><div className="avatar-upload-row"><div className="avatar-preview">{avatarPreview?<img src={avatarPreview} alt="Aperçu de la photo de profil"/>:<UserRound size={26}/>}</div><label className="button ghost avatar-file-label" htmlFor="avatar-file">{avatarBusy?'ENVOI…':'CHOISIR UNE PHOTO'}</label><input id="avatar-file" type="file" accept="image/*" onChange={uploadAvatar} disabled={avatarBusy}/></div><small>Image envoyée dans votre dossier privé du stockage avatars.</small></div><button className="button primary">ENREGISTRER LE PROFIL <Check size={16}/></button></form><form className="form-card password-card" onSubmit={changePassword}><h2>Changer le mot de passe</h2><label>NOUVEAU MOT DE PASSE<input name="new_password" type="password" autoComplete="new-password" minLength={6} required placeholder="6 caractères minimum"/></label><label>CONFIRMER LE MOT DE PASSE<input name="confirm_password" type="password" autoComplete="new-password" minLength={6} required placeholder="Saisissez-le à nouveau"/></label><button className="button primary" disabled={passwordBusy}>{passwordBusy?'MODIFICATION…':'MODIFIER LE MOT DE PASSE'} <Lock size={16}/></button></form></section>}
  {tab==='admin'&&profile.role==='admin'&&<section className="page-section admin-page"><PageHeading n="03" title="Régie" desc="Les clés du dancefloor. À manier avec soin."/><div className="admin-stats"><div><span>MEMBRES</span><b>{members.length}</b></div><div><span>EN ATTENTE</span><b>{members.filter(m=>m.statut==='EN ATTENTE').length}</b></div><div><span>ÉVÉNEMENTS</span><b>{events.length}</b></div><div><span>SUGGESTIONS</span><b>{suggestions.filter(s=>s.statut==='EN ATTENTE').length}</b></div></div><div className="admin-block"><div className="block-title"><div><span className="eyebrow">01 / MODÉRATION</span><h2>Suggestions <small>{suggestions.filter(s=>s.statut==='EN ATTENTE').length}</small></h2></div><button className="button ghost" onClick={()=>setEditEvent({...blankEvent})}><Plus size={15}/> CRÉER UNE DATE</button></div>{suggestions.filter(s=>s.statut==='EN ATTENTE').map(s=><div className="admin-row" key={s.id}><div><b>{s.titre}</b><span>{dateFmt(s.date_debut)} · {s.ville||'Lieu à confirmer'} · {s.artistes}</span><small>{s.commentaire}</small></div><div className="row-actions"><button className="button primary compact" onClick={()=>approveSuggestion(s)}><Check size={15}/> AJOUTER</button><button className="icon-button danger" onClick={async()=>{const r=await supabase.from('suggestions').update({statut:'REFUSE'}).eq('id',s.id);if(r.error)setError(r.error.message);else loadData()}}><X size={17}/></button></div></div>)}{!suggestions.some(s=>s.statut==='EN ATTENTE')&&<p className="quiet">Aucune suggestion en attente.</p>}</div><div className="admin-block"><div className="block-title"><div><span className="eyebrow">02 / ACCÈS</span><h2>Les membres</h2></div></div>{members.map(m=><div className="admin-row" key={m.id}><div><b>{m.prenom||''} {m.nom||''}<span className="email-small">{m.email}</span></b><span>Inscrit·e le {dateFmt(m.created_at)}</span></div><div className="row-actions"><select value={m.statut} onChange={e=>setMember(m,'statut',e.target.value)}><option>EN ATTENTE</option><option>VALIDE</option><option>REFUSE</option></select><select value={m.role} onChange={e=>setMember(m,'role',e.target.value)}><option value="membre">Membre</option><option value="admin">Admin</option></select></div></div>)}</div><div className="admin-block"><div className="block-title"><div><span className="eyebrow">03 / PROGRAMMATION</span><h2>Événements</h2></div></div>{events.map(ev=><div className="admin-row" key={ev.id}><div><b>{ev.titre}</b><span>{dateFmt(ev.date_debut)} · {ev.ville}</span></div><div className="row-actions"><button className="icon-button" onClick={()=>setEditEvent(ev)}><Edit3 size={16}/></button><button className="icon-button danger" onClick={()=>deleteEvent(ev.id)}><Trash2 size={16}/></button></div></div>)}</div></section>}
  </main>{showSuggest&&<Modal title="Une nuit à partager" onClose={()=>setShowSuggest(false)}><p className="modal-intro">Tu connais une date qui mérite le détour ? Fais tourner l’info.</p><SuggestionForm onSubmit={saveSuggestion}/></Modal>}{editEvent&&<Modal title={editEvent.id?'Modifier la date':'Nouvelle date'} onClose={()=>setEditEvent(null)}><EventForm event={editEvent} onSubmit={saveEvent}/></Modal>}<nav className="mobile-nav">{[['soirées',CalendarDays],['proposer',Plus],['profil',UserRound],...(profile.role==='admin'?[['admin',ShieldCheck]]:[])].map(([id,I])=><button key={id} className={tab===id?'selected':''} onClick={()=>id==='proposer'?setShowSuggest(true):(setTab(id),setSelected(null))}><I size={20}/><span>{id==='soirées'?'NUITS':id==='admin'?'ADMIN':id.toUpperCase()}</span></button>)}</nav></div>
 }
 function parseArtists(raw){if(!raw)return[];const out=[];const re=/([^|]+?)\s*\|\s*(https?:\/\/\S+)/g;let m,last=0;const s=String(raw);while((m=re.exec(s))!==null){const name=m[1].replace(/^[\s,;·•\/]+|[\s,;·•\/]+$/g,'').trim();if(name)out.push({name,url:m[2].replace(/[,;]+$/,'')});last=re.lastIndex}const rest=s.slice(last).replace(/[|]/g,' ').split(/[,;\n]+/).map(x=>x.trim()).filter(x=>x&&!/^https?:/i.test(x));rest.forEach(n=>out.push({name:n,url:null}));return out}
 const mapsLink=(url,lieu,ville)=>{const u=(url||'').trim();if(/^https?:\/\//i.test(u))return u;return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent([lieu,ville].filter(Boolean).join(' '))};
-function EventCard({event:e,i,parts,onClick,userId,onRsvp}){const answers=parts.filter(p=>p.event_id===e.id);const mine=answers.find(p=>p.user_id===userId)?.statut;const artists=parseArtists(e.artistes);const stop=ev=>ev.stopPropagation();return <article className="event-card" style={{'--delay':`${i*80}ms`}} onClick={onClick}><div className="card-image" style={e.image_url?{backgroundImage:`linear-gradient(0deg,rgba(0,0,0,.72),transparent 70%),url("${e.image_url}")`}:{}}><div className="card-index">LT — {String(i+1).padStart(2,'0')}</div><div className="date-stamp"><b>{e.date_debut?new Date(e.date_debut).toLocaleDateString('fr-FR',{day:'2-digit'}):'??'}</b><span>{e.date_debut?new Date(e.date_debut).toLocaleDateString('fr-FR',{month:'short'}).replace('.','').toUpperCase():'À VENIR'}</span></div><div className="card-chip">{e.vibe||'TECHNO'}</div>{!e.image_url&&<div className="card-art"><div className="orbit orbit-a"/><div className="orbit orbit-b"/><div className="orbit orbit-c"/><span>LT</span></div>}</div><div className="card-content"><div className="card-meta"><span><MapPin size={13}/>{e.lieu&&(<a href={mapsLink(e.google_maps_url,e.lieu,e.ville)} target="_blank" rel="noreferrer" onClick={stop}>{e.lieu}</a>)}{e.lieu&&e.ville&&', '}{e.ville||(!e.lieu&&'Lieu secret')}</span><span><Users size={13}/>{answers.filter(p=>p.statut==='VIENT').length} TEUFEURS</span></div><h3>{e.titre}</h3>{artists.length>0&&<div className="card-artists">{artists.map((a,k)=><React.Fragment key={k}>{k>0&&<i> · </i>}{a.url?<a href={a.url} target="_blank" rel="noreferrer" onClick={stop}>{a.name}</a>:<span>{a.name}</span>}</React.Fragment>)}</div>}<div className="card-foot"><span>{timeFmt(e.date_debut)} {e.prix&&<>· {e.url_officielle?<a className="card-price" href={e.url_officielle} target="_blank" rel="noreferrer" onClick={stop}>{e.prix}</a>:e.prix}</>}</span><span className="card-open">VOIR LA DATE <ArrowUpRight size={14}/></span></div>{onRsvp&&<div className="card-rsvp" onClick={stop}><button className={mine==='VIENT'?'chosen':''} onClick={()=>onRsvp(e.id,'VIENT')}>J'Y VAIS</button><button className={mine==='INTERESSE'?'chosen':''} onClick={()=>onRsvp(e.id,'INTERESSE')}>PEUT-ÊTRE</button><button className={mine==='NE_VIENT_PAS'?'chosen pass':''} onClick={()=>onRsvp(e.id,'NE_VIENT_PAS')}>JE PASSE</button></div>}</div></article>}
+function EventCard({event:e,i,parts,onClick,userId,onRsvp}){const answers=parts.filter(p=>String(p.event_id)===String(e.id));const mine=answers.find(p=>String(p.user_id)===String(userId))?.statut;const artists=parseArtists(e.artistes);const stop=ev=>ev.stopPropagation();return <article className="event-card" style={{'--delay':`${i*80}ms`}} onClick={onClick}><div className="card-image" style={e.image_url?{backgroundImage:`linear-gradient(0deg,rgba(0,0,0,.72),transparent 70%),url("${e.image_url}")`}:{}}><div className="card-index">LT — {String(i+1).padStart(2,'0')}</div><div className="date-stamp"><b>{e.date_debut?new Date(e.date_debut).toLocaleDateString('fr-FR',{day:'2-digit'}):'??'}</b><span>{e.date_debut?new Date(e.date_debut).toLocaleDateString('fr-FR',{month:'short'}).replace('.','').toUpperCase():'À VENIR'}</span></div><div className="card-chip">{e.vibe||'TECHNO'}</div>{!e.image_url&&<div className="card-art"><div className="orbit orbit-a"/><div className="orbit orbit-b"/><div className="orbit orbit-c"/><span>LT</span></div>}</div><div className="card-content"><div className="card-meta"><span><MapPin size={13}/>{e.lieu&&(<a href={mapsLink(e.google_maps_url,e.lieu,e.ville)} target="_blank" rel="noreferrer" onClick={stop}>{e.lieu}</a>)}{e.lieu&&e.ville&&', '}{e.ville||(!e.lieu&&'Lieu secret')}</span><span><Users size={13}/>{answers.filter(p=>p.statut==='VIENT').length} TEUFEURS</span></div><h3>{e.titre}</h3>{artists.length>0&&<div className="card-artists">{artists.map((a,k)=><React.Fragment key={k}>{k>0&&<i> · </i>}{a.url?<a href={a.url} target="_blank" rel="noreferrer" onClick={stop}>{a.name}</a>:<span>{a.name}</span>}</React.Fragment>)}</div>}<div className="card-foot"><span>{timeFmt(e.date_debut)} {e.prix&&<>· {e.url_officielle?<a className="card-price" href={e.url_officielle} target="_blank" rel="noreferrer" onClick={stop}>{e.prix}</a>:e.prix}</>}</span><span className="card-open">VOIR LA DATE <ArrowUpRight size={14}/></span></div>{onRsvp&&<div className="card-rsvp" onClick={stop}><button className={mine==='VIENT'?'chosen':''} onClick={()=>onRsvp(e.id,'VIENT')}>J'Y VAIS</button><button className={mine==='INTERESSE'?'chosen':''} onClick={()=>onRsvp(e.id,'INTERESSE')}>PEUT-ÊTRE</button><button className={mine==='NE_VIENT_PAS'?'chosen pass':''} onClick={()=>onRsvp(e.id,'NE_VIENT_PAS')}>JE PASSE</button></div>}</div></article>}
 function EventDetail({event:e,past=false,attendees,mine,onBack,onRsvp,onDelete,admin,onEdit}){
  const[urls,setUrls]=useState(null);useEffect(()=>setUrls(calendarUrls(e)),[e]);
  return <section className="detail">
