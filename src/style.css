@@ -13,3 +13,11 @@
 .artist-link{color:#55FB37;text-decoration:none;border-bottom:1px solid transparent}
 .artist-link:hover{border-bottom-color:#55FB37}
 .artist-block div{margin-bottom:4px}
+.card-meta a,.card-artists a,.card-price{color:inherit;text-decoration:underline;text-decoration-color:rgba(255,255,255,.3);text-underline-offset:3px}
+.card-meta a:hover,.card-artists a:hover,.card-price:hover{color:#3dff3d;text-decoration-color:#3dff3d}
+.card-artists{margin:6px 0 4px;font-size:.95rem;line-height:1.6;opacity:.9}
+.card-artists i{color:#3dff3d;font-style:normal;margin:0 2px}
+.card-rsvp{display:flex;gap:8px;margin-top:14px}
+.card-rsvp button{flex:1;padding:9px 4px;background:transparent;border:1px solid rgba(255,255,255,.2);color:inherit;font:inherit;font-size:.72rem;letter-spacing:.06em;cursor:pointer}
+.card-rsvp button:hover{border-color:#3dff3d}
+.card-rsvp button.chosen{background:#3dff3d;color:#0a0a0a;border-color:#3dff3d}
