@@ -40,7 +40,62 @@ function App(){
 function parseArtists(raw){if(!raw)return[];const out=[];const re=/([^|]+?)\s*\|\s*(https?:\/\/\S+)/g;let m,last=0;const s=String(raw);while((m=re.exec(s))!==null){const name=m[1].replace(/^[\s,;·•\/]+|[\s,;·•\/]+$/g,'').trim();if(name)out.push({name,url:m[2].replace(/[,;]+$/,'')});last=re.lastIndex}const rest=s.slice(last).replace(/[|]/g,' ').split(/[,;\n]+/).map(x=>x.trim()).filter(x=>x&&!/^https?:/i.test(x));rest.forEach(n=>out.push({name:n,url:null}));return out}
 const mapsLink=(url,lieu,ville)=>{const u=(url||'').trim();if(/^https?:\/\//i.test(u))return u;return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent([lieu,ville].filter(Boolean).join(' '))};
 function EventCard({event:e,i,parts,onClick,userId,onRsvp,archParts,archDir}){const answers=parts.filter(p=>p.event_id===e.id);const mine=answers.find(p=>p.user_id===userId)?.statut;const artists=parseArtists(e.artistes);const stop=ev=>ev.stopPropagation();return <article className="event-card" style={{'--delay':`${i*80}ms`}} onClick={onClick}><div className="card-image" style={e.image_url?{backgroundImage:`linear-gradient(0deg,rgba(0,0,0,.72),transparent 70%),url("${e.image_url}")`}:{}}><div className="card-index">LT — {String(i+1).padStart(2,'0')}</div><div className="date-stamp"><b>{e.date_debut?new Date(e.date_debut).toLocaleDateString('fr-FR',{day:'2-digit'}):'??'}</b><span>{e.date_debut?new Date(e.date_debut).toLocaleDateString('fr-FR',{month:'short'}).replace('.','').toUpperCase():'À VENIR'}</span></div><div className="card-chip">{e.vibe||'TECHNO'}</div>{!e.image_url&&<div className="card-art"><div className="orbit orbit-a"/><div className="orbit orbit-b"/><div className="orbit orbit-c"/><span>LT</span></div>}</div><div className="card-content"><div className="card-meta"><span><MapPin size={13}/>{e.lieu&&(<a href={mapsLink(e.google_maps_url,e.lieu,e.ville)} target="_blank" rel="noreferrer" onClick={stop}>{e.lieu}</a>)}{e.lieu&&e.ville&&', '}{e.ville||(!e.lieu&&'Lieu secret')}</span><span><Users size={13}/>{answers.filter(p=>p.statut==='VIENT').length} TEUFEURS</span></div><h3>{e.titre}</h3>{artists.length>0&&<div className="card-artists">{artists.map((a,k)=><React.Fragment key={k}>{k>0&&<i> · </i>}{a.url?<a href={a.url} target="_blank" rel="noreferrer" onClick={stop}>{a.name}</a>:<span>{a.name}</span>}</React.Fragment>)}</div>}<div className="card-foot"><span>{timeFmt(e.date_debut)} {e.prix&&<>· {e.url_officielle?<a className="card-price" href={e.url_officielle} target="_blank" rel="noreferrer" onClick={stop}>{e.prix}</a>:e.prix}</>}</span><span className="card-open">VOIR LA DATE <ArrowUpRight size={14}/></span></div>{archParts&&<div className="card-attendees">{(archParts[e.id]||[]).filter(p=>p.statut==='VIENT'||p.statut==='INTERESSE').map(p=>{const m=archDir.find(d=>d.id===p.user_id);return <span key={p.user_id} className="card-attendee">{m?.prenom||'Teufeur'}</span>})}{!(archParts[e.id]||[]).length&&<span className="card-attendee">Aucune réponse</span>}</div>}{onRsvp&&<div className="card-rsvp" onClick={stop}><button className={mine==='VIENT'?'chosen':''} onClick={()=>onRsvp(e.id,'VIENT')}>J'Y VAIS</button><button className={mine==='INTERESSE'?'chosen':''} onClick={()=>onRsvp(e.id,'INTERESSE')}>PEUT-ÊTRE</button><button className={mine==='NE_VIENT_PAS'?'chosen pass':''} onClick={()=>onRsvp(e.id,'NE_VIENT_PAS')}>JE PASSE</button></div>}</div></article>}
+function EventDetail({event:e,past,attendees,mine,onBack,onRsvp,onDelete,admin,onEdit})
 function EventDetail({event:e,past,attendees,mine,onBack,onRsvp,onDelete,admin,onEdit}){
+  const [urls,setUrls]=useState(null);
+  useEffect(()=>setUrls(calendarUrls(e)),[e]);
+
+  const artistList=(e.artistes||'').split(/[,/&]+/).map(a=>a.trim()).filter(Boolean);
+  const mapsHref=e.google_maps_url||`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([e.lieu,e.ville].filter(Boolean).join(', '))}`;
+  const myStatus=mine?.[e.id]; // adapte si ta structure "mine" est différente
+  const goingList=attendees||[];
+
+  return <section className="detail">
+    <button className="back" onClick={onBack}><ArrowLeft size={16}/> RETOUR AU CALENDRIER</button>
+
+    <div className="detail-cover" style={e.image_url?{backgroundImage:`linear-gradient(0deg,#0a0a0a,transparent 80%),url("${e.image_url}")`}:{}}>
+      <div className="detail-cover-type">{e.vibe||'TECHNO'} · LES TEUFEURS</div>
+      <h1>{e.titre}</h1>
+    </div>
+
+    <div className="detail-body">
+      <div className="detail-info">
+        <p><strong>DATE</strong> {e.date_debut && new Date(e.date_debut).toLocaleString('fr-FR',{dateStyle:'full',timeStyle:'short'})}{e.date_fin && ` → ${new Date(e.date_fin).toLocaleString('fr-FR',{timeStyle:'short'})}`}</p>
+        <p><strong>LIEU</strong> <a href={mapsHref} target="_blank" rel="noreferrer">{[e.lieu,e.ville].filter(Boolean).join(', ')}</a></p>
+        {e.prix && <p><strong>PRIX</strong> {e.prix}</p>}
+        {artistList.length>0 && <p><strong>ARTISTES</strong> {artistList.join(' · ')}</p>}
+        {e.description && <p className="detail-desc">{e.description}</p>}
+        {e.url_officielle && <a className="button" href={e.url_officielle} target="_blank" rel="noreferrer">SITE OFFICIEL</a>}
+      </div>
+
+      {urls && <div className="detail-calendar">
+        <span className="eyebrow">AJOUTER AU CALENDRIER</span>
+        <a href={urls.google} target="_blank" rel="noreferrer">Google Agenda</a>
+        <a href={urls.outlook} target="_blank" rel="noreferrer">Outlook</a>
+        <a href={urls.ics} download>Fichier .ics</a>
+      </div>}
+
+      {!past && <div className="detail-rsvp">
+        <span className="eyebrow">TA RÉPONSE</span>
+        <div className="rsvp-buttons">
+          <button className="button primary" onClick={()=>onRsvp(e.id,'going')}>JE Y VAIS</button>
+          <button className="button" onClick={()=>onRsvp(e.id,'maybe')}>PEUT-ÊTRE</button>
+          <button className="button" onClick={()=>onRsvp(e.id,'no')}>PAS CETTE FOIS</button>
+        </div>
+      </div>}
+
+      <div className="detail-attendees">
+        <span className="eyebrow">{goingList.length} PARTICIPANT(S)</span>
+        <ul>{goingList.map((a,i)=><li key={a.id||i}>{a.pseudo||a.name||a.email}</li>)}</ul>
+      </div>
+
+      {admin && <div className="detail-admin">
+        <button className="button" onClick={()=>onEdit(e)}>MODIFIER</button>
+        <button className="button danger" onClick={()=>onDelete(e.id)}>SUPPRIMER</button>
+      </div>}
+    </div>
+  </section>
+}
 function PageHeading({n,title,desc}){return <div className="page-heading"><span className="eyebrow">{n} / ESPACE MEMBRE</span><h1>{title}<span className="green-dot"/></h1><p>{desc}</p></div>}
 function Modal({title,onClose,children}){return <div className="modal-backdrop" onMouseDown={e=>e.target===e.currentTarget&&onClose()}><div className="modal"><div className="modal-head"><div><span className="eyebrow">LES TEUFEURS · RÉGIE</span><h2>{title}</h2></div><button className="icon-button" onClick={onClose}><X/></button></div>{children}</div></div>}
 function SuggestionForm({onSubmit}){return <form className="stack-form" onSubmit={onSubmit}><label>NOM DE LA SOIRÉE<input name="titre" required placeholder="Nom de l’événement"/></label><div className="two"><label>DATE & HEURE<input name="date_debut" type="datetime-local"/></label><label>VILLE<input name="ville" placeholder="Paris"/></label></div><label>LIEU<input name="lieu" placeholder="Club / adresse"/></label><label>ARTISTES<input name="artistes" placeholder="Line-up connu"/></label><div className="two"><label>PRIX<input name="prix" placeholder="20 €"/></label><label>LIEN OFFICIEL<input name="url" type="url" placeholder="https://…"/></label></div><label>UN MOT POUR L’ÉQUIPE<textarea name="commentaire" rows="3" placeholder="Pourquoi cette date ?"/></label><button className="button primary wide">ENVOYER À LA RÉGIE <Send size={15}/></button></form>}
