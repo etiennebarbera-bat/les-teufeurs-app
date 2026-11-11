@@ -40,23 +40,28 @@ function App(){
    const cutoffDate=e=>e.date_fin?new Date(e.date_fin):e.date_debut?new Date(e.date_debut):null;
    const pastFromEvents=validEvents.filter(e=>{const d=cutoffDate(e);return d&&d<now});
    const upcoming=validEvents.filter(e=>{const d=cutoffDate(e);return !d||d>=now});
-   // Unifier les doublons d'archive même si les identifiants techniques diffèrent.
-   const displayById=new Map(),displayByNatural=new Map();
+   // Les archives affichées conservent l'ID d'archive_events; elles priment
+   // sur un doublon d'events afin que la réponse cible la bonne FK d'archive.
+   const pastById=new Map(),pastByNatural=new Map();
    const naturalKey=e=>{
     const title=String(e?.titre||'').trim().toLocaleLowerCase('fr');
     const date=e?.date_debut?new Date(e.date_debut).toISOString():'';
     return title&&date?`${title}\u0000${date}`:'';
    };
-   [...pastFromEvents,...archived].forEach(e=>{
-    const nk=naturalKey(e),existing=nk?displayByNatural.get(nk):null;
-    // Préférer l'objet vivant quand il existe: il permet d'insérer une RSVP
-    // conforme à la FK de participations; sinon conserver l'archive.
-    const selectedDisplay=existing?(pastFromEvents.includes(e)?e:existing):e;
-    if(existing&&pastFromEvents.includes(e))displayById.set(String(existing.id),e);
-    else if(!existing)displayById.set(String(e.id),e);
-    if(nk)displayByNatural.set(nk,selectedDisplay);
+   pastFromEvents.forEach(e=>{
+    const display={...e,_isArchive:false,_archiveEventId:null,_writeEventId:e.id};
+    const nk=naturalKey(display);
+    if(!pastById.has(String(display.id)))pastById.set(String(display.id),display);
+    if(nk&&!pastByNatural.has(nk))pastByNatural.set(nk,display);
    });
-   const past=[...new Map([...displayByNatural.values(),...displayById.values()].map(e=>[String(e.id),e])).values()];
+   archived.forEach(e=>{
+    const display={...e,_isArchive:true,_archiveEventId:e.id,_writeEventId:null};
+    const nk=naturalKey(display);
+    pastById.set(String(display.id),display);
+    if(nk)pastByNatural.set(nk,display);
+   });
+   const past=[...pastByNatural.values(),...pastById.values().filter(e=>!naturalKey(e)||!pastByNatural.has(naturalKey(e)))];
+   const pastEventById=new Map(past.map(e=>[String(e.id),e]));
    setEvents(upcoming);setSuggestions(sr.data||[]);
 
    // Relier les deux catalogues par ID, puis par titre + date exacte (ISO normalisée).
@@ -71,17 +76,12 @@ function App(){
     linked.add(display);
     linked.forEach(e=>{if(e.id!=null){const k=String(e.id);if(!displayForEvent.has(k))displayForEvent.set(k,new Set());displayForEvent.get(k).add(String(display.id))}});
    });
-   const eventCols=['event_id','archive_event_id','eventId','archiveEventId'];
+   const eventCols=['archive_event_id','event_id','eventId','archiveEventId'];
    const memberCols=['user_id','member_id','userId','memberId'];
    const statusCols=['statut','status','response'];
-   const archiveSample=(archivePr.data||[])[0]||{};
-   const archiveEventColumn=eventCols.find(k=>Object.prototype.hasOwnProperty.call(archiveSample,k))||'archive_event_id';
-   const archiveUserColumn=memberCols.find(k=>Object.prototype.hasOwnProperty.call(archiveSample,k))||'user_id';
    past.forEach(display=>{
     const live=validEvents.find(e=>String(e.id)===String(display.id)||naturalKey(e)===naturalKey(display));
-    display._writeEventId=live?.id??null;
-    display._archiveEventColumn=archiveEventColumn;
-    display._archiveUserColumn=archiveUserColumn;
+    if(!display._isArchive)display._writeEventId=live?.id??display.id;
    });
    setPastEvents(past);
    const sources=[...(pr.data||[]).map(row=>({row,table:'participations'})),...(archivePr.data||[]).map(row=>({row,table:'archive_participations'}))];
@@ -101,7 +101,7 @@ function App(){
      (eventByNatural.get(key)||[]).forEach(e=>(displayForEvent.get(String(e.id))||[]).forEach(id=>linkedDisplays.add(id)));
     }
     linkedDisplays.forEach(displayId=>{
-     const display=displayById.get(displayId);
+     const display=pastEventById.get(displayId);
      const linkedLive=[...validEvents].find(e=>String(e.id)===displayId||naturalKey(e)===naturalKey(display));
      normalized.push({...row,event_id:displayId,user_id:uid,email:rowEmail,statut:statusCol?row[statusCol]:null,
       member:null,_sourceTable:table,_sourceId:row.id??null,_eventColumn:eventCol||null,_userColumn:userCol||null,
@@ -136,30 +136,56 @@ function App(){
  }
 
  async function authSubmit(e){e.preventDefault();setError('');setMsg('');setAuthBusy(true);const fd=new FormData(e.currentTarget);const email=String(fd.get('email')||'').trim().toLowerCase(),password=fd.get('password');let r;if(authMode==='signup')r=await supabase.auth.signUp({email,password,options:{data:{prenom:fd.get('prenom'),nom:fd.get('nom'),statut:'VALIDE'}}});else if(authMode==='magic')r=await supabase.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin}});else r=await supabase.auth.signInWithPassword({email,password});setAuthBusy(false);if(r.error)setError(r.error.message);else if(authMode==='magic'||(authMode==='signup'&&!r.data.session))setMsg('Consultez votre boîte mail pour confirmer la connexion.');else setMsg('Connexion réussie.')}
- async function changeParticipation(eventId,status){
+ async function changeParticipation(eventOrId,status){
+  const event=typeof eventOrId==='object'&&eventOrId?eventOrId:
+   pastEvents.find(e=>String(e.id)===String(eventOrId))||events.find(e=>String(e.id)===String(eventOrId));
+  const eventId=String(event?.id??eventOrId);
   const email=String(session?.user?.email||'').trim().toLowerCase();
   if(!email){setError('Adresse e-mail de session introuvable.');return}
-  const event=pastEvents.find(e=>String(e.id)===String(eventId));
-  const liveEventId=event?event._writeEventId:null;
-  const defaultTable=event&&!liveEventId?'archive_participations':'participations';
-  const writeEventId=event?(liveEventId||eventId):eventId;
-  const old=parts.find(x=>String(x.event_id)===String(eventId)&&(
+  if(!eventId||eventId==='undefined'||eventId==='null'){setError('Identifiant d’événement introuvable.');return}
+  const isArchive=event?event._isArchive===true:pastEvents.some(e=>String(e.id)===eventId&&e._isArchive===true);
+  const archiveEventId=isArchive?String(event?._archiveEventId||eventId):null;
+  if(isArchive&&!archiveEventId){setError('Identifiant archive_events introuvable pour cette date.');return}
+  const liveEventId=isArchive?null:(event?._writeEventId||eventId);
+  const table=isArchive?'archive_participations':'participations';
+  const old=parts.find(x=>x._sourceTable===table&&String(x.event_id)===eventId&&(
    String(x.user_id)===String(session.user.id)||String(x.email||'').trim().toLowerCase()===email
   ));
-  const table=old?old._sourceTable:defaultTable;
-  let result;
-  if(old&&status===old.statut){
-   let remove=supabase.from(table).delete();
-   if(old._sourceId!=null)remove=remove.eq('id',old._sourceId);
-   else remove=remove.eq('event_id',writeEventId).ilike('email',email);
-   result=await remove;
-  }else{
-   result=await supabase.from(table).upsert({
-    event_id:writeEventId,user_id:session.user.id,email,statut:status,updated_at:new Date().toISOString()
-   },{onConflict:'event_id,email'});
-  }
-  if(result?.error)setError(result.error.message);else await loadData();
+  const remove=!!old&&status===old.statut;
+  const updatedAt=new Date().toISOString();
+  setError('');setMsg('');
+  try{
+   let result;
+   if(remove){
+    let query=supabase.from(old._sourceTable||table).delete();
+    if(old._sourceId!=null)query=query.eq('id',old._sourceId);
+    else if((old._sourceTable||table)==='archive_participations')query=query.eq('archive_event_id',archiveEventId).ilike('email',email);
+    else query=query.eq('event_id',liveEventId).ilike('email',email);
+    result=await query;
+   }else if(isArchive){
+    result=await supabase.from('archive_participations').upsert({
+     archive_event_id:archiveEventId,user_id:session.user.id,email,statut:status,updated_at:updatedAt
+    },{onConflict:'archive_event_id,email'});
+   }else{
+    result=await supabase.from('participations').upsert({
+     event_id:liveEventId,user_id:session.user.id,email,statut:status,updated_at:updatedAt
+    },{onConflict:'event_id,email'});
+   }
+   if(result?.error)throw result.error;
+   const mineRow={...(old||{}),event_id:eventId,user_id:session.user.id,email,statut:remove?null:status,
+    updated_at:updatedAt,_sourceTable:table,_sourceId:old?._sourceId??null,_writeEventId:liveEventId,
+    ...(isArchive?{archive_event_id:archiveEventId}:{})};
+   const belongsToMe=row=>String(row.event_id)===eventId&&(
+    String(row.user_id)===String(session.user.id)||String(row.email||'').trim().toLowerCase()===email
+   );
+   setParts(current=>[...current.filter(row=>!belongsToMe(row)),...(remove?[]:[mineRow])]);
+   setAttendees(current=>({...current,[eventId]:[
+    ...(current[eventId]||[]).filter(row=>!belongsToMe(row)),...(remove?[]:[mineRow])
+   ]}));
+   setMsg(remove?'Réponse retirée.':'Réponse enregistrée.');
+  }catch(err){setError(err?.message||String(err))}
  }
+
 
  async function saveProfile(e){e.preventDefault();const r=await supabase.from('profiles').update(profileForm).eq('id',session.user.id);if(r.error)setError(r.error.message);else{setMsg('Profil enregistré.');await loadData()}}
  async function uploadAvatar(e){
@@ -214,7 +240,7 @@ function App(){
 function normalizeArtistUrl(raw){const candidate=String(raw||'').trim().replace(/[,;]+$/,'');if(!candidate)return null;const href=/^https?:\/\//i.test(candidate)?candidate:`https://${candidate}`;try{const url=new URL(href);const host=url.hostname;const isIp=/^\d{1,3}(\.\d{1,3}){3}$/.test(host)&&host.split('.').every(part=>Number(part)<=255);const isDomain=/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(host);if(!['http:','https:'].includes(url.protocol)||(!isDomain&&!isIp&&host!=='localhost'))return null;return url.href}catch{return null}}
 function parseArtists(raw){if(!raw)return[];const out=[];const re=/([^|]+?)\s*\|\s*([^|,;\n]+)/g;let m,last=0;const s=String(raw);while((m=re.exec(s))!==null){const name=m[1].replace(/^[\s,;·•\/]+|[\s,;·•\/]+$/g,'').trim();if(name)out.push({name,url:normalizeArtistUrl(m[2])});last=re.lastIndex}const rest=s.slice(last).replace(/[|]/g,' ').split(/[,;\n]+/).map(x=>x.trim()).filter(x=>x&&!/^https?:/i.test(x));rest.forEach(n=>out.push({name:n,url:null}));return out}
 const mapsLink=(url,lieu,ville)=>{const u=(url||'').trim();if(/^https?:\/\//i.test(u))return u;return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent([lieu,ville].filter(Boolean).join(' '))};
-function EventCard({event:e,i,parts,onClick,userId,onRsvp}){const answers=parts.filter(p=>String(p.event_id)===String(e.id));const mine=answers.find(p=>String(p.user_id)===String(userId))?.statut;const artists=parseArtists(e.artistes);const stop=ev=>ev.stopPropagation();return <article className="event-card" style={{'--delay':`${i*80}ms`}} onClick={onClick}><div className="card-image" style={e.image_url?{backgroundImage:`linear-gradient(0deg,rgba(0,0,0,.72),transparent 70%),url("${e.image_url}")`}:{}}><div className="card-index">LT — {String(i+1).padStart(2,'0')}</div><div className="date-stamp"><b>{e.date_debut?new Date(e.date_debut).toLocaleDateString('fr-FR',{day:'2-digit'}):'??'}</b><span>{e.date_debut?new Date(e.date_debut).toLocaleDateString('fr-FR',{month:'short'}).replace('.','').toUpperCase():'À VENIR'}</span></div><div className="card-chip">{e.vibe||'TECHNO'}</div>{!e.image_url&&<div className="card-art"><div className="orbit orbit-a"/><div className="orbit orbit-b"/><div className="orbit orbit-c"/><span>LT</span></div>}</div><div className="card-content"><div className="card-meta"><span><MapPin size={13}/>{e.lieu&&(<a href={mapsLink(e.google_maps_url,e.lieu,e.ville)} target="_blank" rel="noreferrer" onClick={stop}>{e.lieu}</a>)}{e.lieu&&e.ville&&', '}{e.ville||(!e.lieu&&'Lieu secret')}</span><span><Users size={13}/>{answers.filter(p=>p.statut==='VIENT').length} TEUFEURS</span></div><h3>{e.titre}</h3>{artists.length>0&&<div className="card-artists">{artists.map((a,k)=><React.Fragment key={k}>{k>0&&<i> · </i>}{a.url?<a href={a.url} target="_blank" rel="noreferrer" onClick={stop}>{a.name}</a>:<span>{a.name}</span>}</React.Fragment>)}</div>}<div className="card-foot"><span>{timeFmt(e.date_debut)} {e.prix&&<>· {e.url_officielle?<a className="card-price" href={e.url_officielle} target="_blank" rel="noreferrer" onClick={stop}>{e.prix}</a>:e.prix}</>}</span><span className="card-open">VOIR LA DATE <ArrowUpRight size={14}/></span></div>{onRsvp&&<div className="card-rsvp" onClick={stop}><button className={mine==='VIENT'?'chosen':''} onClick={()=>onRsvp(e.id,'VIENT')}>J'Y VAIS</button><button className={mine==='INTERESSE'?'chosen':''} onClick={()=>onRsvp(e.id,'INTERESSE')}>PEUT-ÊTRE</button><button className={mine==='NE_VIENT_PAS'?'chosen pass':''} onClick={()=>onRsvp(e.id,'NE_VIENT_PAS')}>JE PASSE</button></div>}</div></article>}
+function EventCard({event:e,i,parts,onClick,userId,onRsvp}){const answers=parts.filter(p=>String(p.event_id)===String(e.id));const mine=answers.find(p=>String(p.user_id)===String(userId))?.statut;const artists=parseArtists(e.artistes);const stop=ev=>ev.stopPropagation();return <article className="event-card" style={{'--delay':`${i*80}ms`}} onClick={onClick}><div className="card-image" style={e.image_url?{backgroundImage:`linear-gradient(0deg,rgba(0,0,0,.72),transparent 70%),url("${e.image_url}")`}:{}}><div className="card-index">LT — {String(i+1).padStart(2,'0')}</div><div className="date-stamp"><b>{e.date_debut?new Date(e.date_debut).toLocaleDateString('fr-FR',{day:'2-digit'}):'??'}</b><span>{e.date_debut?new Date(e.date_debut).toLocaleDateString('fr-FR',{month:'short'}).replace('.','').toUpperCase():'À VENIR'}</span></div><div className="card-chip">{e.vibe||'TECHNO'}</div>{!e.image_url&&<div className="card-art"><div className="orbit orbit-a"/><div className="orbit orbit-b"/><div className="orbit orbit-c"/><span>LT</span></div>}</div><div className="card-content"><div className="card-meta"><span><MapPin size={13}/>{e.lieu&&(<a href={mapsLink(e.google_maps_url,e.lieu,e.ville)} target="_blank" rel="noreferrer" onClick={stop}>{e.lieu}</a>)}{e.lieu&&e.ville&&', '}{e.ville||(!e.lieu&&'Lieu secret')}</span><span><Users size={13}/>{answers.filter(p=>p.statut==='VIENT').length} TEUFEURS</span></div><h3>{e.titre}</h3>{artists.length>0&&<div className="card-artists">{artists.map((a,k)=><React.Fragment key={k}>{k>0&&<i> · </i>}{a.url?<a href={a.url} target="_blank" rel="noreferrer" onClick={stop}>{a.name}</a>:<span>{a.name}</span>}</React.Fragment>)}</div>}<div className="card-foot"><span>{timeFmt(e.date_debut)} {e.prix&&<>· {e.url_officielle?<a className="card-price" href={e.url_officielle} target="_blank" rel="noreferrer" onClick={stop}>{e.prix}</a>:e.prix}</>}</span><span className="card-open">VOIR LA DATE <ArrowUpRight size={14}/></span></div>{onRsvp&&<div className="card-rsvp" onClick={stop}><button type="button" className={mine==='VIENT'?'chosen':''} onClick={ev=>{ev.preventDefault();onRsvp(e,'VIENT')}}>J'Y VAIS</button><button type="button" className={mine==='INTERESSE'?'chosen':''} onClick={ev=>{ev.preventDefault();onRsvp(e,'INTERESSE')}}>PEUT-ÊTRE</button><button type="button" className={mine==='NE_VIENT_PAS'?'chosen pass':''} onClick={ev=>{ev.preventDefault();onRsvp(e,'NE_VIENT_PAS')}}>JE PASSE</button></div>}</div></article>}
 function EventDetail({event:e,past=false,attendees,mine,onBack,onRsvp,onDelete,admin,onEdit}){
  const[urls,setUrls]=useState(null);const artists=parseArtists(e.artistes);useEffect(()=>setUrls(calendarUrls(e)),[e]);
  return <section className="detail">
@@ -224,7 +250,7 @@ function EventDetail({event:e,past=false,attendees,mine,onBack,onRsvp,onDelete,a
    <div className="facts"><div><CalendarDays/><span>DATE &amp; HEURE</span><b>{dateFmt(e.date_debut)}{timeFmt(e.date_debut)&&` · ${timeFmt(e.date_debut)}`}</b>{e.date_fin&&<small>jusqu’à {timeFmt(e.date_fin)}</small>}</div><div><MapPin/><span>LE LIEU</span><b>{e.lieu||'À confirmer'}</b><small>{e.ville}</small></div><div><Music2/><span>AU PROGRAMME</span><b>{artists.length?artists.map((a,k)=><React.Fragment key={k}>{k>0&&<>, </>}{a.url?<a href={a.url} target="_blank" rel="noopener noreferrer">{a.name}</a>:a.name}</React.Fragment>):'Line-up à venir'}</b></div><div><Ticket/><span>ENTRÉE</span><b>{e.prix||'Infos à venir'}</b></div></div>
    {e.description&&<div className="detail-description"><p>{e.description}</p></div>}{e.url_officielle&&<a className="text-link" href={e.url_officielle} target="_blank" rel="noreferrer">SITE / BILLETTERIE <ExternalLink size={14}/></a>}{e.google_maps_url&&<a className="text-link" href={e.google_maps_url} target="_blank" rel="noreferrer">OUVRIR DANS MAPS <MapPin size={14}/></a>}
    {!past&&<div className="attending"><div className="block-title"><div><span className="eyebrow">LA BANDE</span><h2>On y va <small>{attendees.filter(a=>a.statut==='VIENT').length}</small></h2></div><span className="maybe-count">{attendees.filter(a=>a.statut==='INTERESSE').length} intéressé·es</span></div><div className="attendee-list">{attendees.filter(a=>a.statut==='VIENT'||a.statut==='INTERESSE').map(a=><div className="attendee" key={a.user_id}><div className="avatar">{a.member?.photo_url?<img src={a.member.photo_url}/>:((a.member?.prenom||'?')[0].toUpperCase())}</div><span>{a.member?.prenom||'Teufeur'}</span>{a.statut==='INTERESSE'&&<small>PEUT-ÊTRE</small>}</div>)}{attendees.filter(a=>a.statut==='VIENT'||a.statut==='INTERESSE').length===0&&<p className="quiet">À toi d’ouvrir le bal.</p>}</div></div>}
-  </div><aside className="detail-aside"><div className="rsvp-box"><span className="eyebrow">TA RÉPONSE</span><button className={`rsvp-btn ${mine==='VIENT'?'chosen':''}`} onClick={()=>onRsvp(e.id,'VIENT')}><Check size={16}/> J’Y VAIS {mine==='VIENT'&&<Check size={15}/>}</button><button className={`rsvp-btn ${mine==='INTERESSE'?'chosen':''}`} onClick={()=>onRsvp(e.id,'INTERESSE')}><Clock size={16}/> PEUT-ÊTRE</button><button className={`rsvp-btn ${mine==='NE_VIENT_PAS'?'chosen':''}`} onClick={()=>onRsvp(e.id,'NE_VIENT_PAS')}><X size={16}/> JE PASSE</button><hr/><a className="calendar-link" href={urls?.google} target="_blank" rel="noreferrer"><CalendarPlus size={17}/> AJOUTER À GOOGLE</a><button className="calendar-link" onClick={()=>{const blob=new Blob([urls?.ics||''],{type:'text/calendar;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${e.titre.toLowerCase().replace(/[^a-z0-9]+/g,'-')}.ics`;a.click();URL.revokeObjectURL(a.href)}}><CalendarDays size={17}/> TÉLÉCHARGER .ICS</button></div>{admin&&<div className="admin-controls"><button className="button ghost" onClick={()=>onEdit(e)}><Edit3 size={15}/> MODIFIER</button><button className="button danger-outline" onClick={()=>onDelete(e.id)}><Trash2 size={15}/> SUPPRIMER</button></div>}</aside></div>
+  </div><aside className="detail-aside"><div className="rsvp-box"><span className="eyebrow">TA RÉPONSE</span><button type="button" className={`rsvp-btn ${mine==='VIENT'?'chosen':''}`} onClick={ev=>{ev.preventDefault();onRsvp(e,'VIENT')}}><Check size={16}/> J’Y VAIS {mine==='VIENT'&&<Check size={15}/>}</button><button type="button" className={`rsvp-btn ${mine==='INTERESSE'?'chosen':''}`} onClick={ev=>{ev.preventDefault();onRsvp(e,'INTERESSE')}}><Clock size={16}/> PEUT-ÊTRE</button><button type="button" className={`rsvp-btn ${mine==='NE_VIENT_PAS'?'chosen':''}`} onClick={ev=>{ev.preventDefault();onRsvp(e,'NE_VIENT_PAS')}}><X size={16}/> JE PASSE</button><hr/><a className="calendar-link" href={urls?.google} target="_blank" rel="noreferrer"><CalendarPlus size={17}/> AJOUTER À GOOGLE</a><button className="calendar-link" onClick={()=>{const blob=new Blob([urls?.ics||''],{type:'text/calendar;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${e.titre.toLowerCase().replace(/[^a-z0-9]+/g,'-')}.ics`;a.click();URL.revokeObjectURL(a.href)}}><CalendarDays size={17}/> TÉLÉCHARGER .ICS</button></div>{admin&&<div className="admin-controls"><button className="button ghost" onClick={()=>onEdit(e)}><Edit3 size={15}/> MODIFIER</button><button className="button danger-outline" onClick={()=>onDelete(e.id)}><Trash2 size={15}/> SUPPRIMER</button></div>}</aside></div>
  </section>
 }
 function MultiFilter({label,allLabel,options,value,onChange}){const[open,setOpen]=useState(false),root=useRef(null);useEffect(()=>{if(!open)return;const close=e=>{if(root.current&&!root.current.contains(e.target))setOpen(false)};document.addEventListener('mousedown',close);return()=>document.removeEventListener('mousedown',close)},[open]);const toggle=v=>onChange(value.includes(v)?value.filter(x=>x!==v):[...value,v]);return <div className="multi-filter" ref={root}><button type="button" className={"multi-filter-trigger"+(value.length?' has-selection':'')} aria-expanded={open} onClick={()=>setOpen(x=>!x)}>{value.length?`${label} · ${value.length}`:allLabel}<span aria-hidden="true">⌄</span></button>{open&&<div className="multi-filter-menu">{options.length?options.map(o=><label key={o.value} className="multi-filter-option"><input type="checkbox" checked={value.includes(o.value)} onChange={()=>toggle(o.value)}/><span>{o.label}</span></label>):<span className="multi-filter-empty">Aucun choix</span>}</div>}</div>}
