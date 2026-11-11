@@ -48,3 +48,5 @@
 .past-link{display:inline-flex;align-items:center;gap:6px;background:none;border:0;color:#c7ff00;font:inherit;font-size:13px;letter-spacing:.06em;cursor:pointer;margin:4px 0 20px;padding:0}
 .past-link:hover{text-decoration:underline}
 @media(max-width:700px){.filters{justify-content:flex-start;width:100%}.filters select{flex:1 1 45%;max-width:none}}
+.card-attendees{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.card-attendee{font-size:11px;padding:4px 10px;border:1px solid rgba(255,255,255,.25);border-radius:999px;letter-spacing:.04em}
