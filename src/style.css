@@ -29,3 +29,9 @@
   display:block;
   margin:0 auto 24px;
 }
+.card-rsvp button.chosen.pass,
+.rsvp-btn.chosen.pass{
+  background:#ff2e4d;
+  border-color:#ff2e4d;
+  color:#fff;
+}
