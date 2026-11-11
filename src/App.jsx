@@ -1,7 +1,7 @@
 import React,{useEffect,useMemo,useState}from'react';
 import{supabase,configured}from'./supabase';
 import{Activity,ArrowDownRight,ArrowLeft,ArrowUpRight,CalendarDays,Check,ChevronRight,Clock,ExternalLink,MapPin,Menu,Music2,Plus,Radio,Settings,ShieldCheck,Ticket,Users,X,LogOut,Mail,Lock,UserRound,LoaderCircle,Share2,Trash2,Edit3,Send,CalendarPlus,AlertTriangle}from'lucide-react';
-const GREEN='#55FB37';
+const GREEN='#c7ff00';
 const dateFmt=(d,opt={day:'numeric',month:'long',year:'numeric'})=>d?new Date(d).toLocaleDateString('fr-FR',opt):'Date à confirmer';
 const timeFmt=d=>d?new Date(d).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):'';
 const esc=s=>String(s||'').replace(/[\\,;]/g,'\\$&').replace(/\n/g,'\\n');
