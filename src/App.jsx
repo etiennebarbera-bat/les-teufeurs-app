@@ -87,21 +87,29 @@ function App(){
    const sources=[...(pr.data||[]).map(row=>({row,table:'participations'})),...(archivePr.data||[]).map(row=>({row,table:'archive_participations'}))];
    const normalized=[],memberIds=new Set();
    sources.forEach(({row,table})=>{
-    const eventCol=eventCols.find(k=>row[k]!=null),userCol=memberCols.find(k=>row[k]!=null),statusCol=statusCols.find(k=>row[k]!=null);
+    // Chaque table a son propre espace d'identifiants : les RSVP actives
+    // se rattachent aux événements vivants via event_id; les archives via
+    // archive_event_id et le catalogue archive_events. Ne pas les mélanger.
+    const preferredEventCols=table==='participations'
+     ?['event_id','eventId']
+     :['archive_event_id','archiveEventId','event_id','eventId'];
+    const eventCol=preferredEventCols.find(k=>row[k]!=null);
+    const userCol=memberCols.find(k=>row[k]!=null),statusCol=statusCols.find(k=>row[k]!=null);
     const uid=userCol?String(row[userCol]):'';
     if(uid)memberIds.add(uid);
-    const refs=eventCols.map(k=>row[k]).filter(v=>v!=null).map(String);
-    let linkedDisplays=new Set();
-    refs.forEach(ref=>(displayForEvent.get(ref)||[]).forEach(id=>linkedDisplays.add(id)));
-    const rowTitle=row.titre||row.title||row.event_title;
-    const rowDate=row.date_debut||row.event_date||row.start_at;
-    if(!linkedDisplays.size&&rowTitle&&rowDate){
-     const key=naturalKey({titre:rowTitle,date_debut:rowDate});
-     (eventByNatural.get(key)||[]).forEach(e=>(displayForEvent.get(String(e.id))||[]).forEach(id=>linkedDisplays.add(id)));
+    const linkedDisplays=new Set();
+    if(eventCol&&row[eventCol]!=null){
+     const ref=String(row[eventCol]);
+     if(table==='participations'){
+      const live=validEvents.find(e=>String(e.id)===ref);
+      if(live&&upcoming.includes(live))linkedDisplays.add(String(live.id));
+     }else{
+      (displayForEvent.get(ref)||[]).forEach(id=>linkedDisplays.add(id));
+     }
     }
     linkedDisplays.forEach(displayId=>{
      const display=displayById.get(displayId);
-     const linkedLive=[...validEvents].find(e=>String(e.id)===displayId||naturalKey(e)===naturalKey(display));
+     const linkedLive=validEvents.find(e=>String(e.id)===displayId||naturalKey(e)===naturalKey(display));
      normalized.push({...row,event_id:displayId,user_id:uid,statut:statusCol?row[statusCol]:null,
       member:null,_sourceTable:table,_sourceId:row.id??null,_eventColumn:eventCol||null,_userColumn:userCol||null,
       _statusColumn:statusCol||null,_writeEventId:linkedLive?.id??null});
