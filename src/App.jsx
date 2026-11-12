@@ -13,16 +13,22 @@ const esc=s=>String(s||'').replace(/[\\,;]/g,'\\$&').replace(/\n/g,'\\n');
 function calendarUrls(ev){const start=ev.date_debut?new Date(ev.date_debut):new Date();const end=ev.date_fin?new Date(ev.date_fin):new Date(start.getTime()+4*3600000);const stamp=d=>d.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');const desc=[ev.description,ev.artistes&&`Artistes : ${ev.artistes}`,ev.url_officielle].filter(Boolean).join('\n');let g=new URL('https://calendar.google.com/calendar/render');g.searchParams.set('action','TEMPLATE');g.searchParams.set('text',ev.titre);g.searchParams.set('dates',`${stamp(start)}/${stamp(end)}`);g.searchParams.set('details',desc);g.searchParams.set('location',[ev.lieu,ev.ville].filter(Boolean).join(', '));return{google:g.toString(),ics:`BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Les Teufeurs//FR\r\nBEGIN:VEVENT\r\nUID:${ev.id||Date.now()}@lesteufeurs\r\nDTSTAMP:${stamp(new Date())}\r\nDTSTART:${stamp(start)}\r\nDTEND:${stamp(end)}\r\nSUMMARY:${esc(ev.titre)}\r\nLOCATION:${esc([ev.lieu,ev.ville].filter(Boolean).join(', '))}\r\nDESCRIPTION:${esc(desc)}\r\nEND:VEVENT\r\nEND:VCALENDAR`};}
 const blankEvent={titre:'',date_debut:'',date_fin:'',ville:'',lieu:'',artistes:'',prix:'',url_officielle:'',description:'',image_url:'',google_maps_url:'',vibe:''};
 function App(){
- const [session,setSession]=useState(null),[profile,setProfile]=useState(null),[events,setEvents]=useState([]),[parts,setParts]=useState([]),[attendees,setAttendees]=useState({}),[suggestions,setSuggestions]=useState([]),[members,setMembers]=useState([]),[loading,setLoading]=useState(true),[authMode,setAuthMode]=useState('login'),[authBusy,setAuthBusy]=useState(false),[msg,setMsg]=useState(''),[error,setError]=useState(''),[tab,setTab]=useState('soirées'),[selected,setSelected]=useState(null),[showSuggest,setShowSuggest]=useState(false),[editEvent,setEditEvent]=useState(null),[profileForm,setProfileForm]=useState({}),[installPrompt,setInstallPrompt]=useState(null),[pastEvents,setPastEvents]=useState([]),[showPast,setShowPast]=useState(false),[fMonth,setFMonth]=useState([]),[fVibe,setFVibe]=useState([]),[fLieu,setFLieu]=useState([]),[fVille,setFVille]=useState([]),[avatarPreview,setAvatarPreview]=useState(''),[avatarBusy,setAvatarBusy]=useState(false),[passwordBusy,setPasswordBusy]=useState(false),[myUpcoming,setMyUpcoming]=useState([]),[myPast,setMyPast]=useState([]),[artistPhotos,setArtistPhotos]=useState([]);const artistPhotosRequested=useRef(false);
+ const [session,setSession]=useState(null),[profile,setProfile]=useState(null),[events,setEvents]=useState([]),[parts,setParts]=useState([]),[attendees,setAttendees]=useState({}),[suggestions,setSuggestions]=useState([]),[members,setMembers]=useState([]),[loading,setLoading]=useState(true),[authMode,setAuthMode]=useState('login'),[authBusy,setAuthBusy]=useState(false),[msg,setMsg]=useState(''),[error,setError]=useState(''),[tab,setTab]=useState('soirées'),[selected,setSelected]=useState(null),[showSuggest,setShowSuggest]=useState(false),[editEvent,setEditEvent]=useState(null),[profileForm,setProfileForm]=useState({}),[installPrompt,setInstallPrompt]=useState(null),[pastEvents,setPastEvents]=useState([]),[showPast,setShowPast]=useState(false),[fMonth,setFMonth]=useState([]),[fVibe,setFVibe]=useState([]),[fLieu,setFLieu]=useState([]),[fVille,setFVille]=useState([]),[avatarPreview,setAvatarPreview]=useState(''),[avatarBusy,setAvatarBusy]=useState(false),[passwordBusy,setPasswordBusy]=useState(false),[myUpcoming,setMyUpcoming]=useState([]),[myPast,setMyPast]=useState([]),[artistPhotos,setArtistPhotos]=useState([]);const authStateResolved=useRef(false),loadRequestId=useRef(0);
  useEffect(()=>{const h=e=>{e.preventDefault();setInstallPrompt(e)};window.addEventListener('beforeinstallprompt',h);return()=>window.removeEventListener('beforeinstallprompt',h)},[]);
- useEffect(()=>{if(!configured){setLoading(false);return}supabase.auth.getSession().then(({data})=>{setSession(data.session);if(!data.session)setLoading(false)});const{data:{subscription}}=supabase.auth.onAuthStateChange((_e,s)=>{setSession(s);if(!s){setProfile(null);setLoading(false)}});return()=>subscription.unsubscribe()},[]);
- useEffect(()=>{if(session)loadData()},[session]);
- useEffect(()=>{if(!session||artistPhotosRequested.current)return;artistPhotosRequested.current=true;(async()=>{try{const{data,error}=await supabase.from('artist_photos').select('artist_key,artist_name,photo_url');if(error){console.warn('Photos artistes indisponibles :',error.message);return}setArtistPhotos(data||[])}catch(err){console.warn('Photos artistes indisponibles :',err?.message||err)}})()},[session]);
- async function loadData(){
+ useEffect(()=>{if(!configured){authStateResolved.current=true;setLoading(false);return}let mounted=true;const{data:{subscription}}=supabase.auth.onAuthStateChange((_e,s)=>{if(!mounted)return;authStateResolved.current=true;setSession(s);if(!s)setLoading(false)});supabase.auth.getSession().then(({data,error})=>{if(!mounted||authStateResolved.current)return;authStateResolved.current=true;if(error){setError('Session indisponible : '+error.message);setLoading(false);return}setSession(data?.session||null);if(!data?.session)setLoading(false)}).catch(err=>{if(mounted&&!authStateResolved.current){authStateResolved.current=true;setError('Session indisponible : '+(err?.message||String(err)));setLoading(false)}});return()=>{mounted=false;subscription.unsubscribe()}},[]);
+ const userId=session?.user?.id||null;
+ useEffect(()=>{if(userId)loadData(session);else{loadRequestId.current++;setProfile(null);setEvents([]);setParts([]);setAttendees({});setSuggestions([]);setMembers([]);setPastEvents([]);setMyUpcoming([]);setMyPast([]);setArtistPhotos([]);setLoading(false)}},[session]);
+ useEffect(()=>{if(!session)return;let active=true;(async()=>{try{const{data,error}=await supabase.from('artist_photos').select('artist_key,artist_name,photo_url');if(!active)return;if(error){console.warn('Photos artistes indisponibles :',error.message);return}setArtistPhotos(data||[])}catch(err){if(active)console.warn('Photos artistes indisponibles :',err?.message||err)}})();return()=>{active=false}},[userId]);
+ async function loadData(activeSession=session){
+  const requestUserId=activeSession?.user?.id;
+  if(!requestUserId)return;
+  const requestId=++loadRequestId.current;
   setLoading(true);setError('');
   try{
-   const user=session.user;
+   const user=activeSession.user;
+   const isCurrentRequest=()=>requestId===loadRequestId.current&&String(userId)===String(requestUserId);
    const p=await supabase.from('profiles').select('*').eq('id',user.id).maybeSingle();
+   if(!isCurrentRequest())return;
    if(p.error)setError('Profil indisponible : '+p.error.message);
    const profileData=p.data||{id:user.id,email:user.email,statut:'VALIDE'};
    setProfile(profileData);
@@ -37,6 +43,7 @@ function App(){
     supabase.from('archive_events').select('*').order('date_debut',{ascending:false}),
     supabase.from('archive_participations').select('*')
    ]);
+   if(!isCurrentRequest())return;
    const validEvents=allEvents.data||[];
    if(allEvents.error)setError('Événements : '+allEvents.error.message);
    if(pr.error)setError('Participations : '+pr.error.message);
@@ -124,6 +131,7 @@ function App(){
    });
    const ids=[...memberIds];
    const dir=ids.length?await supabase.from('profiles_directory').select('id,prenom,photo_url').in('id',ids):{data:[]};
+   if(!isCurrentRequest())return;
    if(dir.error)setError('Annuaire des membres : '+dir.error.message);
    const directory=new Map((dir.data||[]).map(m=>[String(m.id),m]));
    const byKey=new Map();
@@ -137,19 +145,21 @@ function App(){
    const merged=[...byKey.values()];setParts(merged);
    const map={};merged.forEach(x=>{(map[x.event_id]??=[]).push(x)});setAttendees(map);
    if(profileData.role==='admin'){
+    if(!isCurrentRequest())return;
     let mr=await supabase.from('profiles').select('id,email,prenom,nom,role,statut,photo_data,photo_url,created_at').order('created_at',{ascending:false});
     // Compatibilité avec le schéma historique qui stocke les photos sous photo_url.
     if(mr.error&&/photo_data|column/i.test(mr.error.message)){
      mr=await supabase.from('profiles').select('id,email,prenom,nom,role,statut,photo_url,created_at').order('created_at',{ascending:false});
     }
+    if(!isCurrentRequest())return;
     if(mr.error)setError('Membres : '+mr.error.message);
     setMembers(mr.data||[]);
    }
-  }catch(err){setError('Erreur de chargement : '+(err?.message||String(err)))}
-  finally{setLoading(false)}
+  }catch(err){if(requestId===loadRequestId.current)setError('Erreur de chargement : '+(err?.message||String(err)))}
+  finally{if(requestId===loadRequestId.current)setLoading(false)}
  }
 
- async function authSubmit(e){e.preventDefault();setError('');setMsg('');setAuthBusy(true);const fd=new FormData(e.currentTarget);const email=String(fd.get('email')||'').trim().toLowerCase(),password=fd.get('password');let r;if(authMode==='signup')r=await supabase.auth.signUp({email,password,options:{data:{prenom:fd.get('prenom'),nom:fd.get('nom'),statut:'VALIDE'}}});else if(authMode==='magic')r=await supabase.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin}});else r=await supabase.auth.signInWithPassword({email,password});setAuthBusy(false);if(r.error)setError(r.error.message);else if(authMode==='magic'||(authMode==='signup'&&!r.data.session))setMsg('Consultez votre boîte mail pour confirmer la connexion.');else setMsg('Connexion réussie.')}
+ async function authSubmit(e){e.preventDefault();setError('');setMsg('');setAuthBusy(true);try{const fd=new FormData(e.currentTarget);const email=String(fd.get('email')||'').trim().toLowerCase(),password=fd.get('password');let r;if(authMode==='signup')r=await supabase.auth.signUp({email,password,options:{data:{prenom:fd.get('prenom'),nom:fd.get('nom'),statut:'VALIDE'}}});else if(authMode==='magic')r=await supabase.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin}});else r=await supabase.auth.signInWithPassword({email,password});if(r.error){setError(r.error.message);return}if(r.data?.session){setLoading(true);setSession(r.data.session)}if(authMode==='magic'||(authMode==='signup'&&!r.data?.session))setMsg('Consultez votre boîte mail pour confirmer la connexion.');else setMsg('Connexion réussie.')}catch(err){setError(err?.message||String(err))}finally{setAuthBusy(false)}}
  async function changeParticipation(eventOrId,status){
   const event=typeof eventOrId==='object'&&eventOrId?eventOrId:
    pastEvents.find(e=>String(e.id)===String(eventOrId))||events.find(e=>String(e.id)===String(eventOrId));
