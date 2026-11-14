@@ -5,6 +5,10 @@ const CHARACTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$&*()-_+=/[]{};:< >,'
 const MAX_CELLS = 10000;
 const MAX_DPR = 2;
 const FRAME_INTERVAL = 1000 / 24;
+const HIDDEN_WORDS = ['TEUF', 'TCHIN !', 'TECHNO', 'BIERE'];
+const WORD_DURATION = 3900;
+const WORD_FADE_IN = 700;
+const WORD_FADE_OUT = 800;
 
 function parseColor(value) {
   const hex = String(value || '#c7ff00').replace('#', '');
@@ -35,7 +39,7 @@ function randomCharacter() {
 export default function LetterGlitch({
   glitchColors,
   glitchAmount = 0.08,
-  speed = 850,
+  speed = 630,
   fontSize = 13,
   baseColor = '#c7ff00',
   opacity = 0.3,
@@ -62,6 +66,8 @@ export default function LetterGlitch({
     let rafId = 0;
     let lastFrame = 0;
     let lastChange = 0;
+    let activeWord = null;
+    let nextWordAt = 0;
     let disposed = false;
 
     const palette = () => {
@@ -91,6 +97,54 @@ export default function LetterGlitch({
       context.font = `${Math.max(8, current.fontSize)}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
       context.textBaseline = 'top';
 
+      if (activeWord && timestamp >= activeWord.endsAt) {
+        for (const index of activeWord.indexes) {
+          const cell = cells[index];
+          if (!cell) continue;
+          cell.wordLocked = false;
+          cell.wordOpacity = 1;
+          cell.char = randomCharacter();
+          cell.from = cell.color.slice();
+          cell.target = randomColor(choices);
+          cell.started = timestamp;
+        }
+        activeWord = null;
+        nextWordAt = timestamp + 24000 + Math.random() * 24000;
+      }
+
+      if (!reducedMotion && !activeWord && timestamp >= nextWordAt && columns > 0 && rows > 0) {
+        const availableWords = HIDDEN_WORDS.filter((word) => word.length <= columns);
+        if (availableWords.length) {
+          const word = availableWords[Math.floor(Math.random() * availableWords.length)];
+          const row = Math.floor(Math.random() * rows);
+          const startColumn = Math.floor(Math.random() * (columns - word.length + 1));
+          const indexes = [];
+          for (let offset = 0; offset < word.length; offset += 1) {
+            const index = row * columns + startColumn + offset;
+            const cell = cells[index];
+            if (!cell) continue;
+            cell.char = word[offset];
+            cell.wordLocked = true;
+            cell.wordOpacity = 0;
+            indexes.push(index);
+          }
+          activeWord = { indexes, startedAt: timestamp, endsAt: timestamp + WORD_DURATION };
+        }
+        nextWordAt = timestamp + 24000 + Math.random() * 24000;
+      }
+
+      let wordOpacity = 1;
+      if (activeWord) {
+        const elapsed = timestamp - activeWord.startedAt;
+        const remaining = activeWord.endsAt - timestamp;
+        wordOpacity = Math.min(1, elapsed / WORD_FADE_IN, remaining / WORD_FADE_OUT);
+        wordOpacity = Math.max(0, wordOpacity);
+        for (const index of activeWord.indexes) {
+          const cell = cells[index];
+          if (cell) cell.wordOpacity = wordOpacity;
+        }
+      }
+
       const shouldChange = !reducedMotion && (force || timestamp - lastChange >= Math.max(150, current.speed));
       if (shouldChange) {
         lastChange = timestamp;
@@ -98,7 +152,7 @@ export default function LetterGlitch({
         const changes = Math.floor(cells.length * amount);
         for (let index = 0; index < changes; index += 1) {
           const cell = cells[Math.floor(Math.random() * cells.length)];
-          if (!cell) continue;
+          if (!cell || cell.wordLocked) continue;
           cell.char = randomCharacter();
           cell.from = cell.color.slice();
           cell.target = randomColor(choices);
@@ -106,7 +160,7 @@ export default function LetterGlitch({
         }
       }
 
-      const transitionMs = Math.max(250, Math.min(1100, Number(current.speed) || 850));
+      const transitionMs = Math.max(250, Math.min(1100, Number(current.speed) || 630));
       for (let index = 0; index < cells.length; index += 1) {
         const cell = cells[index];
         const progress = reducedMotion ? 1 : Math.min(1, (timestamp - cell.started) / transitionMs);
@@ -115,7 +169,7 @@ export default function LetterGlitch({
         cell.color[1] = cell.from[1] + (cell.target[1] - cell.from[1]) * eased;
         cell.color[2] = cell.from[2] + (cell.target[2] - cell.from[2]) * eased;
         context.fillStyle = colorString(cell.color);
-        context.globalAlpha = cell.alpha;
+        context.globalAlpha = cell.alpha * (cell.wordLocked ? cell.wordOpacity : 1);
         context.fillText(cell.char, cell.x, cell.y);
       }
       context.globalAlpha = 1;
@@ -156,13 +210,19 @@ export default function LetterGlitch({
       const choices = palette();
       const timestamp = performance.now();
       cells = [];
+      activeWord = null;
+      nextWordAt = timestamp + 24000 + Math.random() * 24000;
       for (let row = 0; row < rows; row += 1) {
         for (let column = 0; column < columns; column += 1) {
           const initial = randomColor(choices);
           cells.push({
             x: column * cellWidth,
             y: row * cellHeight,
+            row,
+            column,
             char: randomCharacter(),
+            wordLocked: false,
+            wordOpacity: 1,
             color: initial.slice(),
             from: initial.slice(),
             target: randomColor(choices),
