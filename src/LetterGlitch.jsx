@@ -6,6 +6,10 @@ const MAX_CELLS = 10000;
 const MAX_DPR = 2;
 const FRAME_INTERVAL = 1000 / 24;
 const HIDDEN_WORDS = ['TEUF', 'TCHIN !', 'TECHNO', 'BIERE'];
+const MAX_ACTIVE_WORDS = 4;
+const WORDS_PER_SPAWN = 2;
+const WORD_SPAWN_INTERVAL_MIN = 8000;
+const WORD_SPAWN_INTERVAL_MAX = 16000;
 const WORD_DURATION = 3900;
 const WORD_FADE_IN = 700;
 const WORD_FADE_OUT = 800;
@@ -66,7 +70,7 @@ export default function LetterGlitch({
     let rafId = 0;
     let lastFrame = 0;
     let lastChange = 0;
-    let activeWord = null;
+    let activeWords = [];
     let nextWordAt = 0;
     let disposed = false;
 
@@ -97,8 +101,9 @@ export default function LetterGlitch({
       context.font = `${Math.max(8, current.fontSize)}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
       context.textBaseline = 'top';
 
-      if (activeWord && timestamp >= activeWord.endsAt) {
-        for (const index of activeWord.indexes) {
+      activeWords = activeWords.filter((word) => {
+        if (timestamp < word.endsAt) return true;
+        for (const index of word.indexes) {
           const cell = cells[index];
           if (!cell) continue;
           cell.wordLocked = false;
@@ -108,38 +113,59 @@ export default function LetterGlitch({
           cell.target = randomColor(choices);
           cell.started = timestamp;
         }
-        activeWord = null;
-        nextWordAt = timestamp + 24000 + Math.random() * 24000;
-      }
+        return false;
+      });
 
-      if (!reducedMotion && !activeWord && timestamp >= nextWordAt && columns > 0 && rows > 0) {
+      if (!reducedMotion && timestamp >= nextWordAt && columns > 0 && rows > 0) {
         const availableWords = HIDDEN_WORDS.filter((word) => word.length <= columns);
-        if (availableWords.length) {
-          const word = availableWords[Math.floor(Math.random() * availableWords.length)];
-          const row = Math.floor(Math.random() * rows);
-          const startColumn = Math.floor(Math.random() * (columns - word.length + 1));
-          const indexes = [];
-          for (let offset = 0; offset < word.length; offset += 1) {
-            const index = row * columns + startColumn + offset;
-            const cell = cells[index];
-            if (!cell) continue;
-            cell.char = word[offset];
+        const spawnCount = Math.min(
+          WORDS_PER_SPAWN,
+          MAX_ACTIVE_WORDS - activeWords.length,
+        );
+        for (let spawn = 0; spawn < spawnCount && availableWords.length; spawn += 1) {
+          // Build placements only from unlocked cells; locking each word immediately
+          // prevents both existing and same-batch words from overlapping.
+          const placements = [];
+          for (let row = 0; row < rows; row += 1) {
+            for (const word of availableWords) {
+              for (let startColumn = 0; startColumn <= columns - word.length; startColumn += 1) {
+                const indexes = [];
+                let fits = true;
+                for (let offset = 0; offset < word.length; offset += 1) {
+                  const index = row * columns + startColumn + offset;
+                  if (!cells[index] || cells[index].wordLocked) {
+                    fits = false;
+                    break;
+                  }
+                  indexes.push(index);
+                }
+                if (fits) placements.push({ word, indexes });
+              }
+            }
+          }
+          if (!placements.length) break;
+          const placement = placements[Math.floor(Math.random() * placements.length)];
+          for (let offset = 0; offset < placement.indexes.length; offset += 1) {
+            const cell = cells[placement.indexes[offset]];
+            cell.char = placement.word[offset];
             cell.wordLocked = true;
             cell.wordOpacity = 0;
-            indexes.push(index);
           }
-          activeWord = { indexes, startedAt: timestamp, endsAt: timestamp + WORD_DURATION };
+          activeWords.push({
+            indexes: placement.indexes,
+            startedAt: timestamp,
+            endsAt: timestamp + WORD_DURATION,
+          });
         }
-        nextWordAt = timestamp + 24000 + Math.random() * 24000;
+        nextWordAt = timestamp + WORD_SPAWN_INTERVAL_MIN
+          + Math.random() * (WORD_SPAWN_INTERVAL_MAX - WORD_SPAWN_INTERVAL_MIN);
       }
 
-      let wordOpacity = 1;
-      if (activeWord) {
-        const elapsed = timestamp - activeWord.startedAt;
-        const remaining = activeWord.endsAt - timestamp;
-        wordOpacity = Math.min(1, elapsed / WORD_FADE_IN, remaining / WORD_FADE_OUT);
-        wordOpacity = Math.max(0, wordOpacity);
-        for (const index of activeWord.indexes) {
+      for (const word of activeWords) {
+        const elapsed = timestamp - word.startedAt;
+        const remaining = word.endsAt - timestamp;
+        const wordOpacity = Math.max(0, Math.min(1, elapsed / WORD_FADE_IN, remaining / WORD_FADE_OUT));
+        for (const index of word.indexes) {
           const cell = cells[index];
           if (cell) cell.wordOpacity = wordOpacity;
         }
@@ -210,8 +236,9 @@ export default function LetterGlitch({
       const choices = palette();
       const timestamp = performance.now();
       cells = [];
-      activeWord = null;
-      nextWordAt = timestamp + 24000 + Math.random() * 24000;
+      activeWords = [];
+      nextWordAt = timestamp + WORD_SPAWN_INTERVAL_MIN
+        + Math.random() * (WORD_SPAWN_INTERVAL_MAX - WORD_SPAWN_INTERVAL_MIN);
       for (let row = 0; row < rows; row += 1) {
         for (let column = 0; column < columns; column += 1) {
           const initial = randomColor(choices);
