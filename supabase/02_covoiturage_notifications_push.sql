@@ -1,5 +1,6 @@
 -- Les Teufeurs — covoiturage, notifications et abonnements push
--- Exporté depuis le projet Supabase « les-teufeurs » le 17/12/2026 (état de production).
+-- Exporté depuis le projet Supabase « les-teufeurs » le 17/12/2026 vers 14 h 30 (avant les
+-- changements du jour). Ordre d'application : 01, 02, 03, puis 10 et 11.
 -- À exécuter après 01_schema.sql. Le script est idempotent autant que possible.
 begin;
 
@@ -191,7 +192,7 @@ BEGIN
   UPDATE public.carpool_requests SET status='declined' WHERE id=r.id;
 END; $function$;
 
--- Délai de confirmation du passager : 24 h après l'acceptation, et au plus tard le début de l'événement.
+-- Version d'origine : remplacée par 10_covoiturage_delai_confirmation.sql.
 create or replace function public.passenger_carpool_action(p_request_id uuid, p_action text)
 returns void language plpgsql security definer set search_path = '' as $function$
 DECLARE r public.carpool_requests%ROWTYPE; o public.carpool_offers%ROWTYPE; v_deadline timestamptz;
@@ -238,7 +239,7 @@ END;
 $function$;
 
 -- Libère les places des passagers qui n'ont pas confirmé à temps.
--- NB : aucune tâche pg_cron ne l'appelle en production pour l'instant.
+-- Version d'origine : remplacée par 10_covoiturage_delai_confirmation.sql (rappel, statut 'expired', cron 15 min).
 create or replace function public.expire_unconfirmed_carpool_requests()
 returns integer language plpgsql security definer set search_path = '' as $function$
 DECLARE n integer;
@@ -315,8 +316,8 @@ BEGIN
   RETURN NEW;
 END; $function$;
 
--- Met chaque notification en file d'attente e-mail (à envoyer par Brevo).
--- NB : rien ne consomme encore cette file en production.
+-- Met chaque notification en file d'attente e-mail.
+-- La file est envoyée à Brevo par send-email-queue (voir 11_envoi_emails_brevo.sql).
 create or replace function public.enqueue_notification_email()
 returns trigger language plpgsql security definer set search_path = '' as $function$
 BEGIN
@@ -362,8 +363,6 @@ drop trigger if exists events_notify_new_valid on public.events;
 create trigger events_notify_new_valid after insert or update of statut on public.events
   for each row execute function public.notify_new_valid_event();
 
--- NB : aucun déclencheur ni webhook n'appelle encore la fonction send-push quand une
--- notification est créée. Il faudra en ajouter un (webhook Supabase sur INSERT de
--- public.notifications, avec l'en-tête x-webhook-secret = PUSH_WEBHOOK_SECRET).
+-- L'appel de send-push à chaque nouvelle notification est dans 03_brancher_send_push.sql.
 
 commit;
