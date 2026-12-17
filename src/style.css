@@ -89,3 +89,13 @@
 .insta-strip-cta{display:flex;align-items:center;gap:5px;flex:0 0 auto;color:var(--green);font-family:var(--mono);font-size:10px;letter-spacing:.08em}
 @media(max-width:760px){.insta-strip-text>span{display:none}.insta-strip-text{font-size:12px}.insta-strip-cta{font-size:10px}}
 @media(max-width:760px){.mobile-insta{display:flex;align-items:center;margin-left:auto;margin-right:14px;color:#999}.mobile-insta:hover{color:var(--green)}.main-footer .insta-link{font-size:10px}}
+
+
+/* Écran de connexion : logo dans le flux (l'accroche passe dessous), logo sur mobile, pied lisible. */
+.auth-visual{align-items:center}
+.auth-visual .auth-logo{position:relative;left:auto;top:auto;width:min(420px,70%);max-height:55vh;object-fit:contain;display:block;margin:0 auto 12px;opacity:1;mix-blend-mode:normal;filter:drop-shadow(0 0 38px #c7ff0034)}
+.auth-visual>p{text-align:center;margin-top:8px}
+.auth-mobile-logo{display:none}
+.auth-panel{background:linear-gradient(90deg,#0a0a0acc,#0a0a0af2)}
+.auth footer{gap:16px;flex-wrap:wrap}
+@media(max-width:760px){.auth-mobile-logo{display:block;width:96px;height:96px;object-fit:contain;margin:0 0 18px}.auth-content{margin:28px auto}}

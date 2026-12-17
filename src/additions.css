@@ -1,6 +1,6 @@
 /* Styles complémentaires pour les filtres multi-sélection et le profil. */
 .filters{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;max-width:100%}
-.multi-filter{position:relative;min-width:148px;font-family:var(--mono);font-size:10px;letter-spacing:.03em}
+.multi-filter{position:relative;min-width:148px;font-family:var(--mono);font-size:9px;letter-spacing:.03em}
 .multi-filter-trigger{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 11px;border:1px solid #34342e;background:#111;color:#c8c8bd;text-align:left;font:inherit;letter-spacing:inherit;min-height:37px}
 .multi-filter-trigger:hover,.multi-filter-trigger.has-selection{border-color:var(--green);color:var(--green)}
 .multi-filter-trigger span{font:14px 'DM Sans',sans-serif;color:var(--green)}
@@ -9,9 +9,9 @@
 .multi-filter-option:hover{background:#ffffff0a}
 .multi-filter-option input{accent-color:var(--green);width:14px;height:14px;margin:0}
 .multi-filter-empty{display:block;padding:10px;color:#888;font:10px var(--mono)}
-.reset-filters{border:1px solid #393933;background:transparent;color:var(--green);padding:10px 11px;font:10px var(--mono);letter-spacing:.08em;min-height:37px}
+.reset-filters{border:1px solid #393933;background:transparent;color:var(--green);padding:10px 11px;font:9px var(--mono);letter-spacing:.08em;min-height:37px}
 .reset-filters:hover{border-color:var(--green)}
-.avatar-upload{display:grid;gap:10px;color:#9c9c92;font:10px var(--mono);letter-spacing:.12em}
+.avatar-upload{display:grid;gap:10px;color:#9c9c92;font:9px var(--mono);letter-spacing:.12em}
 .avatar-upload-row{display:flex;align-items:center;gap:13px;flex-wrap:wrap}
 .avatar-preview{width:62px;height:62px;border:1px solid #393933;background:#1a1a17;color:var(--green);display:grid;place-items:center;border-radius:50%;overflow:hidden}
 .avatar-preview img{width:100%;height:100%;object-fit:cover}
@@ -28,7 +28,7 @@
 .member-admin-avatar img{width:100%;height:100%;object-fit:cover;display:block}
 .member-admin-copy{display:grid;gap:6px;min-width:0}
 .member-admin-copy>b{font-size:13px}
-.member-status{font:10px var(--mono);letter-spacing:.08em;color:var(--green);white-space:nowrap}
+.member-status{font:8px var(--mono);letter-spacing:.08em;color:var(--green);white-space:nowrap}
 
 /* Espace personnel : agenda, archives et line-up déjà vécu. */
 .member-events{margin-top:42px;border-top:1px solid #30302b;padding-top:24px}
@@ -52,12 +52,3 @@
 .seen-artists-list a.seen-artist:hover{color:#e2ff8d;border-color:var(--green)}
 .seen-artist-avatar{width:34px;height:34px;flex:0 0 34px;display:grid;place-items:center;overflow:hidden;border:1px solid #414236;border-radius:50%;background:#202318;color:var(--green);font:700 11px var(--display);letter-spacing:.04em}
 .seen-artist-avatar img{display:block;width:100%;height:100%;object-fit:cover}
-
-/* Écran de connexion : logo dans le flux (l'accroche passe dessous), logo sur mobile, pied lisible. */
-.auth-visual{align-items:center}
-.auth-visual .auth-logo{position:relative;left:auto;top:auto;width:min(420px,70%);opacity:1;mix-blend-mode:normal;filter:drop-shadow(0 0 38px #c7ff0034)}
-.auth-visual>p{text-align:center;margin-top:8px}
-.auth-mobile-logo{display:none}
-.auth-panel{background:linear-gradient(90deg,#0a0a0acc,#0a0a0af2)}
-.auth footer{gap:16px;flex-wrap:wrap}
-@media(max-width:760px){.auth-mobile-logo{display:block;width:96px;height:96px;object-fit:contain;margin:0 0 18px}.auth-content{margin:28px auto}}
