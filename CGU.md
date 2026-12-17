@@ -1,10 +1,6 @@
 # Conditions générales d'utilisation — Les Teufeurs
 
-> **Projet à relire.** Aucun texte complet des CGU n'existait dans le dépôt ni dans Supabase.
-> Cette version reprend ce que fait l'application aujourd'hui et, mot pour mot, la section
-> covoiturage affichée dans « Mon Espace ». Les passages entre crochets sont à compléter.
-
-*Dernière mise à jour : [date]*
+*Dernière mise à jour : 17 décembre 2026*
 
 ## 1. Objet
 Les Teufeurs est une application réservée aux membres d'un collectif. Elle permet de consulter
@@ -14,7 +10,7 @@ d'organiser du covoiturage entre membres, d'inviter des proches et de recevoir d
 L'inscription vaut acceptation des présentes conditions (case « J'ai lu et accepté les conditions générales »).
 
 ## 2. Éditeur
-L'application est éditée par [nom de l'éditeur ou du collectif], joignable à [adresse de contact].
+L'application est éditée par Les Teufeurs, joignable à contact.lesteufeurs@gmail.com.
 Elle est hébergée par Vercel (application) et Supabase (base de données et fonctions).
 
 ## 3. Accès et compte
@@ -54,8 +50,9 @@ présences, scores, demandes et offres de covoiturage, coordonnées partagées p
 abonnements aux notifications push.
 Elles servent uniquement au fonctionnement de l'application et ne sont ni vendues ni cédées.
 Conformément au RGPD, chaque membre peut y accéder, les rectifier ou les supprimer
-[en écrivant à l'adresse de contact / depuis son profil].
-[Durée de conservation à préciser.]
+depuis son profil ou en écrivant à contact.lesteufeurs@gmail.com.
+Les données d'un membre sont supprimées dès la suppression de son compte, et dans tous les cas
+conservées au plus un an après son départ.
 
 ## 8. Comportement
 Les membres s'engagent à rester respectueux et à ne publier aucun contenu illicite,
