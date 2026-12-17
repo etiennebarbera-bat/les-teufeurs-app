@@ -6,7 +6,7 @@ self.addEventListener('push', event => {
   const title = data.title || 'Les Teufeurs';
   const options = {
     body: data.body || data.message || 'Vous avez une nouvelle notification.',
-    icon: '/icon-192.png', badge: '/icon-192.png',
+    icon: '/icon-192.png', badge: '/badge-96.png',
     data: { url: typeof data.url === 'string' ? data.url : '/' },
     tag: data.tag || 'teufeurs-notification', renotify: false, requireInteraction: false
   };
