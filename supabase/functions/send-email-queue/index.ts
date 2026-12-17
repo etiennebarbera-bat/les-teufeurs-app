@@ -18,6 +18,7 @@ const SUBJECTS: Record<string, string> = {
   carpool_expired: 'Ta place de covoiturage a été libérée',
   carpool_seat_released: 'Une place de ton covoiturage est de nouveau libre',
   new_event: 'Nouvel événement sur Les Teufeurs',
+  welcome: 'Bienvenue chez Les Teufeurs, ta prochaine teuf commence ici',
 };
 
 const INSTAGRAM_URL = 'https://www.instagram.com/lesteufeurs.app/';
@@ -35,7 +36,16 @@ const BUTTONS: Record<string, string> = {
   carpool_expired: 'Trouver un autre trajet',
   carpool_declined: 'Trouver un autre trajet',
   new_event: 'Voir l’événement',
+  welcome: 'Ouvrir Les Teufeurs',
 };
+
+// Mail de bienvenue : plusieurs paragraphes au lieu du message unique.
+const welcomeParagraphs = (prenom: string) => [
+  `Salut ${prenom || 'Teufeur'} ! Ton compte est prêt.`,
+  'Dans l’app, tu trouves l’agenda des teufs de la Côte d’Azur, tu indiques celles où tu vas, et tu peux proposer ou trouver un covoit’ pour y aller.',
+  'Tu peux aussi découvrir les DJs Teufeur, écouter leurs sets, grimper au classement et proposer une soirée qui manque au calendrier.',
+  'Astuce : installe l’app sur ton écran d’accueil et active les notifications pour ne rater aucune date.',
+];
 
 Deno.serve(async (req: Request) => {
   if (req.method !== 'POST') return json({ error: 'POST requis.' }, 405);
@@ -64,6 +74,12 @@ Deno.serve(async (req: Request) => {
     const subject = SUBJECTS[row.type] || 'Les Teufeurs';
     const link = `${appUrl}/`;
     const button = BUTTONS[row.type] || 'Ouvrir l’app';
+    const isWelcome = row.type === 'welcome';
+    const paragraphs = isWelcome ? welcomeParagraphs(typeof payload.prenom === 'string' ? payload.prenom.trim() : '') : [message];
+    const bodyHtml = paragraphs.map((p) => esc(p)).join('<br><br>');
+    const footerNote = isWelcome
+      ? 'Prends soin de toi en soirée : de l’eau et des bouchons d’oreille. Tu reçois cet e-mail parce que tu viens de créer ton compte Les Teufeurs.'
+      : 'Tu reçois cet e-mail parce que les e-mails de notification sont activés dans Mon Espace. Tu peux les désactiver à tout moment.';
     const html = `<!DOCTYPE html>
 <html lang="fr">
 <body style="margin:0;padding:0;background:#0a0a0a;font-family:Arial,Helvetica,sans-serif;">
@@ -83,7 +99,7 @@ Deno.serve(async (req: Request) => {
           </tr>
           <tr>
             <td style="color:#cccccc;font-size:16px;line-height:1.5;padding-bottom:24px;">
-              ${esc(message)}
+              ${bodyHtml}
             </td>
           </tr>
           <tr>
@@ -107,7 +123,7 @@ Deno.serve(async (req: Request) => {
           </tr>
           <tr>
             <td style="color:#666666;font-size:12px;padding-top:24px;border-top:1px solid #262626;">
-              Tu reçois cet e-mail parce que les e-mails de notification sont activés dans Mon Espace. Tu peux les désactiver à tout moment.
+              ${esc(footerNote)}
             </td>
           </tr>
         </table>
@@ -116,7 +132,7 @@ Deno.serve(async (req: Request) => {
   </table>
 </body>
 </html>`;
-    const text = `${subject}\n\n${message}\n\nOuvrir l’app : ${link}\n\nSuis-nous sur Instagram : ${INSTAGRAM_URL}\n\nTu peux désactiver ces e-mails dans Mon Espace.`;
+    const text = `${subject}\n\n${paragraphs.join('\n\n')}\n\nOuvrir l’app : ${link}\n\nSuis-nous sur Instagram : ${INSTAGRAM_URL}\n\n${footerNote}`;
     try {
       const res = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',

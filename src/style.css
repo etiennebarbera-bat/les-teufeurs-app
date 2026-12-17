@@ -75,16 +75,17 @@
 .card-attendees{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
 .card-attendee{font-size:11px;padding:4px 10px;border:1px solid rgba(255,255,255,.25);border-radius:999px;letter-spacing:.04em}
 
-/* Lien Instagram discret et bandeau « Suis-nous sur Insta ». */
+/* Lien Instagram discret et bandeau permanent vers le compte Instagram. */
 .insta-link{display:inline-flex;align-items:center;gap:5px;color:#77776d;text-decoration:none;font-family:var(--mono);font-size:9px;letter-spacing:.08em;transition:color .2s}
 .insta-link:hover,.insta-link:focus-visible{color:var(--green)}
 .side-insta{display:flex;margin-top:9px;font-size:8px}
 .auth footer .insta-link{margin-left:auto}
 .mobile-insta{display:none}
-.insta-banner{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 18px;padding:12px 16px;border:1px solid #2c2c27;background:linear-gradient(110deg,#c7ff000d,transparent 60%),#111;color:#e6e6dc}
-.insta-banner-icon{color:var(--green);flex:0 0 auto}
-.insta-banner-text{flex:1 1 240px;min-width:0}
-.insta-banner-text strong{display:block;font:700 16px var(--display);color:#f1f1ec}
-.insta-banner-text small{display:block;margin-top:3px;color:#aaa99f;font:12px/1.5 'DM Sans',sans-serif}
-.insta-banner .button{text-decoration:none}
+.insta-strip{display:flex;align-items:center;gap:12px;margin:0 0 18px;padding:10px 14px;border:1px solid #2c2c27;border-left:3px solid var(--green);background:linear-gradient(110deg,#c7ff000f,transparent 55%),#101010;color:#e6e6dc;text-decoration:none;transition:border-color .2s,background .2s}
+.insta-strip:hover,.insta-strip:focus-visible{border-color:var(--green);background:linear-gradient(110deg,#c7ff001c,transparent 60%),#121212}
+.insta-strip-icon{color:var(--green);flex:0 0 auto}
+.insta-strip-text{flex:1 1 auto;min-width:0;font:13px/1.4 'DM Sans',sans-serif;color:#aaa99f}
+.insta-strip-text b{color:#f1f1ec;font-weight:700}
+.insta-strip-cta{display:flex;align-items:center;gap:5px;flex:0 0 auto;color:var(--green);font-family:var(--mono);font-size:10px;letter-spacing:.08em}
+@media(max-width:760px){.insta-strip-text>span{display:none}.insta-strip-text{font-size:12px}.insta-strip-cta{font-size:9px}}
 @media(max-width:760px){.mobile-insta{display:flex;align-items:center;margin-left:auto;margin-right:14px;color:#999}.mobile-insta:hover{color:var(--green)}.main-footer .insta-link{font-size:7px}}
