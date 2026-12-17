@@ -20,6 +20,22 @@ const SUBJECTS: Record<string, string> = {
   new_event: 'Nouvel événement sur Les Teufeurs',
 };
 
+const LOGO_URL = 'https://xnmcgarjeotjpvtugbsq.supabase.co/storage/v1/object/public/images/logo.png';
+
+const BUTTONS: Record<string, string> = {
+  carpool_request: 'Voir la demande',
+  carpool_accepted: 'Confirmer ma place',
+  carpool_confirm_reminder: 'Confirmer ma place',
+  carpool_seat_released: 'Voir mon covoiturage',
+  carpool_passenger_confirmed: 'Voir mon covoiturage',
+  carpool_passenger_withdrew: 'Voir mon covoiturage',
+  carpool_request_cancelled: 'Voir mon covoiturage',
+  carpool_offer_cancelled: 'Trouver un autre trajet',
+  carpool_expired: 'Trouver un autre trajet',
+  carpool_declined: 'Trouver un autre trajet',
+  new_event: 'Voir l’événement',
+};
+
 Deno.serve(async (req: Request) => {
   if (req.method !== 'POST') return json({ error: 'POST requis.' }, 405);
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
@@ -46,14 +62,53 @@ Deno.serve(async (req: Request) => {
     const message = typeof payload.message === 'string' ? payload.message : 'Tu as une nouvelle notification.';
     const subject = SUBJECTS[row.type] || 'Les Teufeurs';
     const link = `${appUrl}/`;
-    const html = `<!DOCTYPE html><html><body style="margin:0;padding:24px;background:#0b0b0b;font-family:Arial,sans-serif;color:#f1f1ec">
-<div style="max-width:520px;margin:0 auto;background:#151515;border-radius:12px;padding:24px">
-<p style="margin:0 0 8px;font-size:12px;letter-spacing:2px;color:#9a9a92">LES TEUFEURS</p>
-<h1 style="margin:0 0 16px;font-size:20px;color:#f1f1ec">${esc(subject)}</h1>
-<p style="margin:0 0 24px;font-size:15px;line-height:1.5">${esc(message)}</p>
-<a href="${esc(link)}" style="display:inline-block;background:#f1f1ec;color:#0b0b0b;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:8px">Ouvrir l’app</a>
-<p style="margin:24px 0 0;font-size:12px;color:#9a9a92">Tu reçois cet e-mail parce que les e-mails de notification sont activés dans Mon Espace. Tu peux les désactiver à tout moment.</p>
-</div></body></html>`;
+    const button = BUTTONS[row.type] || 'Ouvrir l’app';
+    const html = `<!DOCTYPE html>
+<html lang="fr">
+<body style="margin:0;padding:0;background:#0a0a0a;font-family:Arial,Helvetica,sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0a0a0a;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#141414;border-radius:16px;padding:32px;">
+          <tr>
+            <td align="center" style="padding-bottom:24px;">
+              <img src="${LOGO_URL}" alt="Les Teufeurs" width="140" style="display:block;border:0;margin:0 auto;">
+            </td>
+          </tr>
+          <tr>
+            <td style="color:#ffffff;font-size:22px;font-weight:bold;padding-bottom:16px;">
+              ${esc(subject)}
+            </td>
+          </tr>
+          <tr>
+            <td style="color:#cccccc;font-size:16px;line-height:1.5;padding-bottom:24px;">
+              ${esc(message)}
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding-bottom:24px;">
+              <a href="${esc(link)}" style="display:inline-block;background:#C7FF00;color:#0a0a0a;text-decoration:none;font-weight:bold;font-size:16px;padding:14px 28px;border-radius:12px;">
+                ${esc(button)}
+              </a>
+            </td>
+          </tr>
+          <tr>
+            <td style="color:#888888;font-size:13px;line-height:1.5;">
+              Si le bouton ne marche pas, copie ce lien dans ton navigateur :<br>
+              <span style="color:#C7FF00;word-break:break-all;">${esc(link)}</span>
+            </td>
+          </tr>
+          <tr>
+            <td style="color:#666666;font-size:12px;padding-top:24px;border-top:1px solid #262626;">
+              Tu reçois cet e-mail parce que les e-mails de notification sont activés dans Mon Espace. Tu peux les désactiver à tout moment.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
     const text = `${subject}\n\n${message}\n\nOuvrir l’app : ${link}\n\nTu peux désactiver ces e-mails dans Mon Espace.`;
     try {
       const res = await fetch('https://api.brevo.com/v3/smtp/email', {
