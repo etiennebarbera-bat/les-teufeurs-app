@@ -20,6 +20,7 @@ const SUBJECTS: Record<string, string> = {
   new_event: 'Nouvel événement sur Les Teufeurs',
 };
 
+const INSTAGRAM_URL = 'https://www.instagram.com/lesteufeurs.app/';
 const LOGO_URL = 'https://xnmcgarjeotjpvtugbsq.supabase.co/storage/v1/object/public/images/logo.png';
 
 const BUTTONS: Record<string, string> = {
@@ -99,6 +100,12 @@ Deno.serve(async (req: Request) => {
             </td>
           </tr>
           <tr>
+            <td align="center" style="color:#888888;font-size:13px;line-height:1.5;padding-top:24px;">
+              Les Teufs de la semaine sont aussi sur Instagram :
+              <a href="${INSTAGRAM_URL}" style="color:#C7FF00;text-decoration:none;font-weight:bold;">@lesteufeurs.app</a>
+            </td>
+          </tr>
+          <tr>
             <td style="color:#666666;font-size:12px;padding-top:24px;border-top:1px solid #262626;">
               Tu reçois cet e-mail parce que les e-mails de notification sont activés dans Mon Espace. Tu peux les désactiver à tout moment.
             </td>
@@ -109,7 +116,7 @@ Deno.serve(async (req: Request) => {
   </table>
 </body>
 </html>`;
-    const text = `${subject}\n\n${message}\n\nOuvrir l’app : ${link}\n\nTu peux désactiver ces e-mails dans Mon Espace.`;
+    const text = `${subject}\n\n${message}\n\nOuvrir l’app : ${link}\n\nSuis-nous sur Instagram : ${INSTAGRAM_URL}\n\nTu peux désactiver ces e-mails dans Mon Espace.`;
     try {
       const res = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
