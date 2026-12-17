@@ -259,8 +259,9 @@ function MemberCarpools({userId}){
  useEffect(()=>{refresh()},[userId]);
  const act=async(fn)=>{setBusy(true);setError('');try{const r=await fn();if(r?.error)throw r.error;await refresh()}catch(e){setError(e.message||String(e))}finally{setBusy(false)}};
  const dt=v=>v?new Date(v).toLocaleString('fr-FR',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'horaire à confirmer';
- const statusLabel=value=>({open:'ouverte',full:'complète',cancelled:'retirée',pending:'en attente',accepted:'acceptée',confirmed:'confirmée',declined:'refusée',withdrawn:'retirée'}[value]||value||'inconnu');
- const rows=[...offers.map(offer=>({kind:'offer',id:offer.id,row:offer})),...requests.map(request=>({kind:'request',id:request.id,row:request}))];
+ const statusLabel=value=>({open:'ouverte',full:'complète',cancelled:'retirée',pending:'en attente',accepted:'acceptée',confirmed:'confirmée',declined:'refusée',withdrawn:'retirée',expired:'expirée'}[value]||value||'inconnu');
+ const activeOffers=offers.filter(offer=>offer.status!=='cancelled'),activeRequests=requests.filter(request=>['pending','accepted','confirmed'].includes(request.status)&&offerDetails[String(request.offer_id)]?.status!=='cancelled');
+ const rows=[...activeOffers.map(offer=>({kind:'offer',id:offer.id,row:offer})),...activeRequests.map(request=>({kind:'request',id:request.id,row:request}))];
  const name=id=>people[String(id)]||'Teufeur';
  if(!rows.length&&!error)return <section className="profile-info-accordion profile-carpools-accordion"><button type="button" className="profile-info-toggle" aria-expanded={expanded} aria-controls="member-carpools-body" onClick={()=>setExpanded(v=>!v)}><strong>Mes covoiturages</strong><span className="carpool-accordion-hint">0 trajet</span><ChevronRight className="profile-info-chevron" size={19}/></button>{expanded&&<div className="profile-info-body" id="member-carpools-body"><p className="carpool-muted">Aucun trajet enregistré pour le moment.</p></div>}</section>;
  return <section className="profile-info-accordion profile-carpools-accordion"><button type="button" className="profile-info-toggle" aria-expanded={expanded} aria-controls="member-carpools-body" onClick={()=>setExpanded(v=>!v)}><strong>Mes covoiturages</strong><span className="carpool-accordion-hint">{rows.length} trajet{rows.length===1?'':'s'}</span><ChevronRight className="profile-info-chevron" size={19}/></button>{expanded&&<div className="profile-info-body" id="member-carpools-body">{error&&<p className="carpool-error">{error}</p>}<div className="carpool-list">{rows.map(({kind,id,row})=>{const isOffer=kind==='offer',offer=isOffer?row:offerDetails[String(row.offer_id)],event=events[String(row.event_id)]||{},detailOpen=selected===`${kind}-${id}`,relatedRequests=isOffer?driverRequests.filter(x=>String(x.offer_id)===String(row.id)):[];const driverId=offer?.driver_id;const status=isOffer?row.status:row.status;const eventName=event.titre||'Soirée';const remaining=offer?.seats_left,capacity=offer?.seats_total;
@@ -788,7 +789,7 @@ function CarpoolSection({event,userId,memberName}){
  }
  useEffect(()=>{refresh()},[eventId,userId]);
  const myOffers=offers.filter(offer=>String(offer.driver_id)===String(userId));
- const myRequests=requests.filter(request=>String(request.passenger_id)===String(userId));
+ const myRequests=requests.filter(request=>String(request.passenger_id)===String(userId)&&['pending','accepted','confirmed'].includes(request.status)&&offers.some(offer=>String(offer.id)===String(request.offer_id)));
  const getName=id=>String(id)===String(userId)?(memberName||'Toi'):(people[String(id)]?.prenom||'Teufeur');
  const isPast=(()=>{const raw=event?.date_fin||event?.date_debut;const time=raw?new Date(raw).getTime():NaN;return Number.isFinite(time)&&time<Date.now()})();
  async function runAction(action,success){setBusy(true);setError('');setNotice('');try{await action();setNotice(success);await refresh()}catch(err){setError(err?.message||String(err))}finally{setBusy(false)}}
