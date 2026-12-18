@@ -79,7 +79,7 @@ Deno.serve(async (req: Request) => {
     const bodyHtml = paragraphs.map((p) => esc(p)).join('<br><br>');
     const footerNote = isWelcome
       ? 'Prends soin de toi en soirée : de l’eau et des bouchons d’oreille. Tu reçois cet e-mail parce que tu viens de créer ton compte Les Teufeurs.'
-      : 'Tu reçois cet e-mail parce que les e-mails de notification sont activés dans Mon profil. Tu peux les désactiver à tout moment.';
+      : 'Tu reçois cet e-mail parce que les e-mails de notification sont activés dans Mon Espace. Tu peux les désactiver à tout moment.';
     const html = `<!DOCTYPE html>
 <html lang="fr">
 <head><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@800&display=swap" rel="stylesheet"></head>
