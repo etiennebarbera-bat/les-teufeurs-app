@@ -43,7 +43,7 @@ const BUTTONS: Record<string, string> = {
 const welcomeParagraphs = (prenom: string) => [
   `Salut ${prenom || 'Teufeur'} ! Ton compte est prêt.`,
   'Dans l’app, tu trouves l’agenda des teufs de la Côte d’Azur, tu indiques celles où tu vas, et tu peux proposer ou trouver un covoit’ pour y aller.',
-  'Tu peux aussi découvrir les DJs Teufeur, écouter leurs sets, grimper au classement et proposer une soirée qui manque au calendrier.',
+  'Tu peux aussi découvrir les DJs Teufeur et leurs liens, grimper au classement et proposer une soirée qui manque au calendrier.',
   'Astuce : installe l’app sur ton écran d’accueil et active les notifications pour ne rater aucune date.',
 ];
 
