@@ -22,7 +22,7 @@ const SUBJECTS: Record<string, string> = {
 };
 
 const INSTAGRAM_URL = 'https://www.instagram.com/lesteufeurs.app/';
-const LOGO_URL = 'https://xnmcgarjeotjpvtugbsq.supabase.co/storage/v1/object/public/images/logo.png';
+const LOGO_URL = 'https://les-teufeurs-app.vercel.app/logo-transparent.png';
 
 const BUTTONS: Record<string, string> = {
   carpool_request: 'Voir la demande',
@@ -82,47 +82,48 @@ Deno.serve(async (req: Request) => {
       : 'Tu reçois cet e-mail parce que les e-mails de notification sont activés dans Mon Espace. Tu peux les désactiver à tout moment.';
     const html = `<!DOCTYPE html>
 <html lang="fr">
+<head><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@800&display=swap" rel="stylesheet"></head>
 <body style="margin:0;padding:0;background:#0a0a0a;font-family:Arial,Helvetica,sans-serif;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0a0a0a;padding:32px 16px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#141414;border-radius:16px;padding:32px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#111111;border:1px solid #282824;border-top:3px solid #C7FF00;padding:32px;">
           <tr>
             <td align="center" style="padding-bottom:24px;">
               <img src="${LOGO_URL}" alt="Les Teufeurs" width="140" style="display:block;border:0;margin:0 auto;">
             </td>
           </tr>
           <tr>
-            <td style="color:#ffffff;font-size:22px;font-weight:bold;padding-bottom:16px;">
+            <td style="color:#f1f1ec;font-family:'Barlow Condensed','Arial Narrow',Impact,Arial,sans-serif;font-size:30px;font-weight:800;line-height:1;padding-bottom:16px;">
               ${esc(subject)}
             </td>
           </tr>
           <tr>
-            <td style="color:#cccccc;font-size:16px;line-height:1.5;padding-bottom:24px;">
+            <td style="color:#d1d1c8;font-size:16px;line-height:1.5;padding-bottom:24px;">
               ${bodyHtml}
             </td>
           </tr>
           <tr>
             <td align="center" style="padding-bottom:24px;">
-              <a href="${esc(link)}" style="display:inline-block;background:#C7FF00;color:#0a0a0a;text-decoration:none;font-weight:bold;font-size:16px;padding:14px 28px;border-radius:12px;">
+              <a href="${esc(link)}" style="display:inline-block;background:#C7FF00;color:#0a0a0a;text-decoration:none;font-weight:bold;font-size:13px;letter-spacing:2px;text-transform:uppercase;padding:15px 26px;">
                 ${esc(button)}
               </a>
             </td>
           </tr>
           <tr>
-            <td style="color:#888888;font-size:13px;line-height:1.5;">
+            <td style="color:#8d8d84;font-size:13px;line-height:1.5;">
               Si le bouton ne marche pas, copie ce lien dans ton navigateur :<br>
               <span style="color:#C7FF00;word-break:break-all;">${esc(link)}</span>
             </td>
           </tr>
           <tr>
-            <td align="center" style="color:#888888;font-size:13px;line-height:1.5;padding-top:24px;">
+            <td align="center" style="color:#8d8d84;font-size:13px;line-height:1.5;padding-top:24px;">
               Les Teufs de la semaine sont aussi sur Instagram :
               <a href="${INSTAGRAM_URL}" style="color:#C7FF00;text-decoration:none;font-weight:bold;">@lesteufeurs.app</a>
             </td>
           </tr>
           <tr>
-            <td style="color:#666666;font-size:12px;padding-top:24px;border-top:1px solid #262626;">
+            <td style="color:#77776d;font-size:12px;padding-top:24px;border-top:1px solid #282824;">
               ${esc(footerNote)}
             </td>
           </tr>
