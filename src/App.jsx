@@ -82,7 +82,7 @@ const LEADERBOARD_STYLES = `
 import{Activity,Gamepad2,ArrowDownRight,ArrowLeft,ArrowUpRight,CalendarDays,Check,ChevronRight,Clock,ExternalLink,MapPin,Menu,Music2,Plus,Radio,Settings,ShieldCheck,Ticket,Users,X,LogOut,Mail,Lock,UserRound,LoaderCircle,Trash2,Edit3,Send,CalendarPlus,AlertTriangle,Bell,Instagram}from'lucide-react';
 const INSTAGRAM_URL='https://www.instagram.com/lesteufeurs.app/';
 const INSTAGRAM_HANDLE='@lesteufeurs.app';
-const SPOTIFY_URL='__SPOTIFY_URL__';
+const SPOTIFY_URL='https://open.spotify.com/user/31dhcgpfvf2qbbgbb5l6c5urjfk4';
 const GREEN='#c7ff00';
 const dateFmt=(d,opt={day:'numeric',month:'long',year:'numeric'})=>d?new Date(d).toLocaleDateString('fr-FR',opt):'Date à confirmer';
 const timeFmt=d=>d?new Date(d).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):'';
