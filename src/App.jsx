@@ -811,6 +811,8 @@ const UNIFIED_STYLES = `
 
 
 .main{background:#0a0a0ab8}
+@media(max-width:760px){.mobile-head{position:sticky;top:0;z-index:12;margin:0 -20px;padding:0 20px;background:#0a0a0af0;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}}
+@media(max-width:390px){.mobile-head{margin:0 -15px;padding:0 15px}}
 .notification-panel strong{font:700 20px var(--display);color:var(--white)}
 .notification-item{display:block;width:100%;margin:0;padding:11px 10px;border:0;border-bottom:1px solid var(--line);border-left:2px solid transparent;background:none;text-align:left;color:var(--grey);font:12px/1.5 'DM Sans',sans-serif}
 .notification-item.unread{color:var(--white);border-left-color:var(--green);background:#c7ff0008}
