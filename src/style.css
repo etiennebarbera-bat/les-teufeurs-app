@@ -80,6 +80,8 @@
 .insta-link:hover,.insta-link:focus-visible{color:var(--green)}
 .side-insta{display:flex;margin-top:9px;font-size:10px}
 .auth footer .insta-link{margin-left:auto}
+.auth footer .insta-link+.insta-link{margin-left:0}
+.side-spotify{margin-top:4px}
 .mobile-insta{display:none}
 .insta-strip{display:flex;align-items:center;gap:12px;margin:0 0 18px;padding:10px 14px;border:1px solid var(--line);border-left:3px solid var(--green);background:linear-gradient(110deg,#c7ff000f,transparent 55%),#101010;color:var(--white);text-decoration:none;transition:border-color .2s,background .2s}
 .insta-strip:hover,.insta-strip:focus-visible{border-color:var(--green);background:linear-gradient(110deg,#c7ff001c,transparent 60%),#121212}
@@ -88,7 +90,7 @@
 .insta-strip-text b{color:var(--white);font-weight:700}
 .insta-strip-cta{display:flex;align-items:center;gap:5px;flex:0 0 auto;color:var(--green);font-family:var(--mono);font-size:10px;letter-spacing:.08em}
 @media(max-width:760px){.insta-strip-text>span{display:none}.insta-strip-text{font-size:12px}.insta-strip-cta{font-size:10px}}
-@media(max-width:760px){.mobile-insta{display:flex;align-items:center;margin-left:auto;margin-right:14px;color:var(--grey-dim)}.mobile-insta:hover{color:var(--green)}.main-footer .insta-link{font-size:10px}}
+@media(max-width:760px){.mobile-insta{display:flex;align-items:center;margin-left:auto;margin-right:14px;color:var(--grey-dim)}.mobile-insta:hover{color:var(--green)}.mobile-insta+.mobile-spotify{margin-left:0}.main-footer .insta-link{font-size:10px}}
 
 
 /* Écran de connexion: logo dans le flux (l'accroche passe dessous), logo sur mobile, pied lisible. */
