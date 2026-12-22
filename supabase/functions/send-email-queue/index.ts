@@ -18,6 +18,7 @@ const SUBJECTS: Record<string, string> = {
   carpool_expired: 'Ta place de covoiturage a été libérée',
   carpool_seat_released: 'Une place de ton covoiturage est de nouveau libre',
   new_event: 'Nouvel événement sur Les Teufeurs',
+  new_events: 'De nouvelles teufs sur Les Teufeurs',
   welcome: 'Bienvenue chez Les Teufeurs, ta prochaine teuf commence ici',
 };
 
@@ -36,6 +37,7 @@ const BUTTONS: Record<string, string> = {
   carpool_expired: 'Trouver un autre trajet',
   carpool_declined: 'Trouver un autre trajet',
   new_event: 'Voir l’événement',
+  new_events: 'Voir les teufs',
   welcome: 'Ouvrir Les Teufeurs',
 };
 
